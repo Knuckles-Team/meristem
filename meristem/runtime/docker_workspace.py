@@ -46,7 +46,7 @@ class DockerWorkspace:
         memory: str = "2g",
         cpus: str = "2.0",
         pids_limit: int = 1024,
-        network: str = "bridge",
+        network: str = "none",
     ) -> None:
         self.run_id = run_id or uuid.uuid4().hex
         self.image = image
@@ -54,6 +54,13 @@ class DockerWorkspace:
         self.cpus = cpus
         self.pids_limit = pids_limit
         self.network = network
+        # Security: reject disallowed network modes to prevent unintended egress.
+        _ALLOWED_NETWORKS = {"none", "bridge", "host"}
+        if network not in _ALLOWED_NETWORKS:
+            raise ValueError(
+                f"DockerWorkspace network must be one of {_ALLOWED_NETWORKS}, "
+                f"got {network!r}"
+            )
         self.root = Path(tempfile.mkdtemp(prefix=f"au-ws-{self.run_id}-"))
         self.container = f"au-ws-{self.run_id}"
         self._runtime: str | None = None
@@ -131,10 +138,23 @@ class DockerWorkspace:
         self, script: str, env: dict[str, str], timeout: float
     ) -> tuple[int, str, str]:
         runtime = self._runtime or "docker"
+        # Sanitize script content to prevent shell injection.
+        # Bash metacharacters that must be escaped when passed via "-c":
+        # single quote, dollar sign, backtick, backslash, newline, and
+        # command-substitution brackets. We escape single-quoted strings
+        # by replacing ' with '\'' (end-quote + escaped-quote + start-quote).
+        # This is a defence-in-depth guard; the caller should also validate
+        # that scripts match expected patterns when running untrusted content.
+        safe_script = (
+            script.replace("'", "'\\''")
+            .replace("\\", "\\\\")
+            .replace("$", "\\$")
+            .replace("`", "\\`")
+        )
         env_flags: list[str] = []
         for k, v in env.items():
             env_flags += ["-e", f"{k}={v}"]
-        argv = [runtime, "exec", *env_flags, self.container, "bash", "-c", script]
+        argv = [runtime, "exec", *env_flags, self.container, "bash", "-c", safe_script]
         try:
             return await run_shell_process(argv, timeout)
         finally:

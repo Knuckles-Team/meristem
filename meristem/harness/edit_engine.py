@@ -479,6 +479,22 @@ def apply_edits(
 
     for edit in edits:
         fpath = (root / edit.path).resolve()
+        # Block symlink traversal: ensure resolved path stays under workspace root.
+        try:
+            fpath.relative_to(root.resolve())
+        except ValueError:
+            result.outcomes.append(
+                EditOutcome(
+                    path=edit.path,
+                    applied=False,
+                    reason=(
+                        "File path escapes the workspace root (possible symlink traversal). "
+                        "Resolved to {fpath} but must stay under {root}."
+                    ),
+                    hint="Check symlinks in the workspace directory.",
+                )
+            )
+            continue
         if edit.path in pending:
             original = pending[edit.path]
         elif fpath.exists():
@@ -514,6 +530,12 @@ def apply_edits(
     if not dry_run:
         for rel, content in pending.items():
             fpath = (root / rel).resolve()
+            # Block symlink traversal: ensure resolved path stays under workspace root.
+            try:
+                fpath.relative_to(root.resolve())
+            except ValueError:
+                # Skip writes that escaped the workspace root.
+                continue
             fpath.parent.mkdir(parents=True, exist_ok=True)
             fpath.write_text(content, encoding="utf-8")
     result.files_changed = sorted(changed)
