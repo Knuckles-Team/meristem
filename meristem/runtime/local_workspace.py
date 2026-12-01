@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 from .workspace import run_shell_process
@@ -33,13 +34,60 @@ class LocalWorkspace:
         self.root.mkdir(parents=True, exist_ok=True)
 
     async def exec_shell(
-        self, script: str, env: dict[str, str], timeout: float
+        self,
+        script: str,
+        env: dict[str, str],
+        timeout: float,
+        *,
+        env_filter: Callable[[dict[str, str]], dict[str, str]] | None = None,
     ) -> tuple[int, str, str]:
+        """Execute a shell script in the local workspace.
+
+        Args:
+            script: Shell script to execute.
+            env: Environment variables to set (merged with filtered host env).
+            timeout: Command timeout in seconds.
+            env_filter: Optional callable that receives the full host environment
+                dict and returns a restricted dict. Defaults to a strict allowlist
+                of safe, non-secret environment variables. Set to ``None`` to inherit
+                the full environment (not recommended for untrusted workspaces).
+
+        **Security note:** The default ``env_filter`` restricts the workspace
+        environment to a small set of known-safe variables to prevent agents
+        from reading host secrets (API keys, tokens, credentials).  Pass
+        ``env_filter=lambda e: e`` only when the workspace is fully trusted.
+        """
+        if env_filter is None:
+            # Strict default: only pass through known-safe variables.
+            # This prevents agent commands from reading host secrets.
+            _SAFE_ENV = frozenset(
+                {
+                    "HOME",
+                    "PATH",
+                    "PWD",
+                    "SHELL",
+                    "LANG",
+                    "LC_ALL",
+                    "TERM",
+                    "EDITOR",
+                    "VISUAL",
+                    "USER",
+                    "HOSTNAME",
+                    "PYTHONPATH",
+                    "PYTHONHASHSEED",
+                }
+            )
+
+            def env_filter(env_dict: dict[str, str]) -> dict[str, str]:
+                return {  # type: ignore[misc]  # noqa: SIM118
+                    k: v for k, v in env_dict.items() if k in _SAFE_ENV
+                }
+
         return await run_shell_process(
             ["bash", "-c", script],
             timeout,
             cwd=str(self.root),
-            env={**os.environ, **env},
+            env={**env_filter(dict(os.environ)), **env},
         )
 
     async def stop(self) -> None:
