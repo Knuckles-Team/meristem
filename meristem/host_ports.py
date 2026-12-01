@@ -1011,6 +1011,7 @@ _ENVIRONMENT_READS: tuple[tuple[str, str], ...] = (
 #: The one path that forwards the inherited environment to a child process.
 #: It reads no name of its own, so no declaration can name what it passes on.
 INHERITED_ENVIRONMENT_FORWARDERS: tuple[str, ...] = (
+    "meristem/runtime/docker_workspace.py",
     "meristem/runtime/local_workspace.py",
 )
 

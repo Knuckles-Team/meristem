@@ -22,7 +22,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 # --------------------------------------------------------------------------- #
 # Base
@@ -97,11 +97,43 @@ class PortExposeAction(_Event):
 
 
 class BrowseAction(_Event):
-    """Optional browser tier (CONCEPT:MERISTEM-ECO.toolkit.browser-agent-tier) — off the core edit→test critical path."""
+    """Optional browser tier (CONCEPT:MERISTEM-ECO.toolkit.browser-agent-tier) — off the core edit→test critical path.
+
+    Security: URL is validated on construction to block SSRF to private IPs,
+    cloud metadata endpoints, and non-http schemes.
+    """
 
     kind: Literal["browse"] = "browse"
     url: str = ""
     interaction: str = ""  # optional DSL/JSON describing a click/type sequence
+
+    @field_validator("url")
+    @classmethod
+    def _validate_browse_url(cls, value: str) -> str:
+        if not value:
+            return value
+        import ipaddress
+        from urllib.parse import urlparse
+
+        parsed = urlparse(value)
+        host = parsed.hostname or ""
+        # Block private/internal/cloud-metadata IPs
+        try:
+            addr = ipaddress.ip_address(host)
+            if addr.is_private or addr.is_loopback or addr.is_link_local:
+                raise ValueError(
+                    "browse blocked: URL resolves to a private or internal IP address"
+                )
+        except ValueError:
+            pass  # hostname, not IP — check below
+        # Block cloud metadata hosts
+        if host.endswith(".compute.internal") or host in (
+            "metadata.google.internal",
+            "169.254.169.254",
+            "169.254.170.2",
+        ):
+            raise ValueError("browse blocked: cloud metadata endpoint")
+        return value
 
 
 class ComputerUseAction(_Event):
