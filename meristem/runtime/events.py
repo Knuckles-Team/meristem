@@ -122,7 +122,9 @@ class BrowseAction(_Event):
             addr = ipaddress.ip_address(host)
         except ValueError:
             addr = None  # hostname, not IP: checked below
-        if addr is not None and (addr.is_private or addr.is_loopback or addr.is_link_local):
+        if addr is not None and (
+            addr.is_private or addr.is_loopback or addr.is_link_local
+        ):
             raise ValueError(
                 "browse blocked: URL resolves to a private or internal IP address"
             )

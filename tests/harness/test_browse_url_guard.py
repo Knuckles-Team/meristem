@@ -22,7 +22,9 @@ def _fake_getaddrinfo(host: str, port: object) -> list[tuple[object, ...]]:
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R102")
-def test_private_and_metadata_targets_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_private_and_metadata_targets_are_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     for url in REFUSED:
         with pytest.raises(ValidationError):
             BrowseAction(url=url)
