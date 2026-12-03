@@ -38,7 +38,6 @@ def test_top_changelog_section_matches_the_version():
     headings = re.findall(r"^## \[([^\]]+)\]", CHANGELOG, re.M)
     released = [h for h in headings if h != "Unreleased"]
     assert released[0] == __version__
-    assert __version__ == "6.0.0"
     assert (ROOT / "README.md").read_text().count(f"*Version: {__version__}*") == 1
     cfg = (ROOT / ".bumpversion.cfg").read_text()
     assert f"current_version = {__version__}" in cfg

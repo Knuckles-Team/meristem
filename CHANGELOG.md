@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [6.0.1] - 2026-12-03
 
+### Security
+- Harden shell escaping, environment injection, SSRF and a TOCTOU symlink race (#496).
+- Harden the Docker workspace, the environment filter and the edit engine (#495).
+
 ## [6.0.0] - 2026-11-26
 
 ### Changed
