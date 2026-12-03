@@ -120,19 +120,13 @@ class BrowseAction(_Event):
         # Block private/internal/cloud-metadata IPs
         try:
             addr = ipaddress.ip_address(host)
-            if addr.is_private or addr.is_loopback or addr.is_link_local:
-                raise ValueError(
-                    "browse blocked: URL resolves to a private or internal IP address"
-                )
         except ValueError:
-            pass  # hostname, not IP — check below
-        # Block cloud metadata hosts
-        if host.endswith(".compute.internal") or host in (
-            "metadata.google.internal",
-            "169.254.169.254",
-            "169.254.170.2",
-        ):
-            raise ValueError("browse blocked: cloud metadata endpoint")
+            addr = None  # hostname, not IP: checked below
+        if addr is not None and (addr.is_private or addr.is_loopback or addr.is_link_local):
+            raise ValueError(
+                "browse blocked: URL resolves to a private or internal IP address"
+            )
+        # A host name is refused by what it resolves to, before the fetch (browser_tier).
         return value
 
 

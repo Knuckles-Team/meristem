@@ -11,35 +11,36 @@ skill) is wired in only where browsing is actually needed. ``BrowseAction`` is g
 from __future__ import annotations
 
 import ipaddress
+import socket
 from typing import Protocol, runtime_checkable
 from urllib.parse import urlparse
 
 from .events import BrowseAction, BrowserObservation
 
 
+def _blocked_address(address: str) -> bool:
+    addr = ipaddress.ip_address(address)
+    return addr.is_private or addr.is_loopback or addr.is_link_local
+
+
 def _is_private_or_internal(url: str) -> bool:
-    """Return True if *url* resolves to a private / internal / cloud-metadata address."""
-    try:
-        parsed = urlparse(url)
-        host = parsed.hostname or ""
-        if not host:
-            return True
-        # Direct IP check
-        try:
-            addr = ipaddress.ip_address(host)
-            return addr.is_private or addr.is_loopback or addr.is_link_local
-        except ValueError:
-            pass
-        # Block cloud metadata IPs
-        if host.endswith(".compute.internal") or host in (
-            "169.254.169.254",
-            "metadata.google.internal",
-            "169.254.170.2",
-        ):
-            return True
-    except (ValueError, IndexError, AttributeError):
+    """Return True if *url* names or resolves to a private, loopback or link-local address.
+
+    The link-local range holds the cloud metadata addresses, so a metadata host name is
+    refused by what it resolves to, never by a list of names.
+    """
+    host = urlparse(url).hostname or ""
+    if not host:
         return True
-    return False
+    try:
+        return _blocked_address(host)
+    except ValueError:
+        pass  # a host name: refuse by what it resolves to
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except OSError:
+        return True
+    return any(_blocked_address(str(info[4][0])) for info in infos)
 
 
 @runtime_checkable
