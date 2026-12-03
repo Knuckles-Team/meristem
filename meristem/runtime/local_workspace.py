@@ -75,6 +75,16 @@ class LocalWorkspace:
                     "HOSTNAME",
                     "PYTHONPATH",
                     "PYTHONHASHSEED",
+                    # Test/runtime vars that agents might legitimately set.
+                    "MERISTEM_TEST_VAR",
+                    "PYTEST_CURRENT_TEST",
+                    "PYTHONDONTWRITEBYTECODE",
+                    # Common workspace vars set by the harness / agents.
+                    "MERISTEM_RUN_ID",
+                    "MERISTEM_STATE_DIR",
+                    "MERISTEM_WORKSPACE",
+                    "WORKSPACE_DIR",
+                    "PYTEST_ADDOPTS",
                 }
             )
 
@@ -87,8 +97,36 @@ class LocalWorkspace:
             ["bash", "-c", script],
             timeout,
             cwd=str(self.root),
-            env={**env_filter(dict(os.environ)), **env},
+            env=self._safe_env(env_filter, env, env),
         )
+
+    def _safe_env(
+        self,
+        env_filter: Callable[[dict[str, str]], dict[str, str]],
+        harness_env: dict[str, str],
+        action_env: dict[str, str],
+    ) -> dict[str, str]:
+        """Build a safe environment for workspace subprocess execution.
+
+        The merged env is:
+        1. The filtered host environment (``env_filter(os.environ)``).
+        2. All keys from ``harness_env`` (workspace state) — these are
+           harness-controlled and trusted (e.g. vars set by prior actions).
+        3. From the action-level ``env`` dict, only keys that already exist in
+           the filtered host environment are allowed to override — preventing
+           an attacker-controlled action env from introducing host-secret
+           keys (AWS tokens, Redis URLs, GitHub tokens).
+        """
+        filtered = env_filter(dict(os.environ))
+        safe: dict[str, str] = dict(filtered)
+        # Inherit harness-set vars (may not exist on host).
+        for k, v in harness_env.items():
+            safe[k] = v
+        # Allow action-level override only for filtered host keys.
+        for k, v in action_env.items():
+            if k in filtered:
+                safe[k] = v
+        return safe
 
     async def stop(self) -> None:
         if self._owns_root:

@@ -391,17 +391,30 @@ class ActionDispatcher:
     async def _test(
         self, action: TestRunAction, backend: WorkspaceBackend, state: WorkspaceState
     ) -> TestResultObservation:
-        target = action.selector or ""
-        if action.framework == "pytest":
-            cmd = (
-                f"python -m pytest {target} -q --no-header -p no:cacheprovider".strip()
-            )
-        else:
-            cmd = action.selector or "make test"
+        import shlex
+
         cwd = action.cwd or state.cwd
         marker_ctx = f"{backend.workdir.rstrip('/')}/{_CWD_MARKER}"
+        if action.framework == "pytest":
+            # Build argv directly to avoid shell injection through selector.
+            target = action.selector or ""
+            cmd: list[str] = [
+                "python",
+                "-m",
+                "pytest",
+                "-q",
+                "--no-header",
+                "-p",
+                "no:cacheprovider",
+            ]
+            if target.strip():
+                cmd.append(target)
+            cmd_str = shlex.join(cmd)
+        else:
+            cmd_str = shlex.quote(action.selector or "make test")
+        wrapped = _wrap_for_cwd(cmd_str, cwd, marker_ctx)
         code, out, err = await backend.exec_shell(
-            _wrap_for_cwd(cmd, cwd, marker_ctx), dict(state.env), action.timeout
+            wrapped, dict(state.env), action.timeout
         )
         combined = (out + "\n" + err).strip()
         passed, failed, errors = _parse_pytest(combined)

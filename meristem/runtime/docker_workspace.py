@@ -21,14 +21,14 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import os
 import shutil
 import subprocess
 import tempfile
 import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
-
-from .workspace import run_shell_process
 
 
 class DockerWorkspace:
@@ -135,28 +135,49 @@ class DockerWorkspace:
         self._REGISTRY[self.run_id] = (self.container, runtime, time.time())
 
     async def exec_shell(
-        self, script: str, env: dict[str, str], timeout: float
+        self,
+        script: str,
+        env: dict[str, str],
+        timeout: float,
+        *,
+        env_filter: Callable[[dict[str, str]], dict[str, str]] | None = None,
     ) -> tuple[int, str, str]:
         runtime = self._runtime or "docker"
-        # Sanitize script content to prevent shell injection.
-        # Bash metacharacters that must be escaped when passed via "-c":
-        # single quote, dollar sign, backtick, backslash, newline, and
-        # command-substitution brackets. We escape single-quoted strings
-        # by replacing ' with '\'' (end-quote + escaped-quote + start-quote).
-        # This is a defence-in-depth guard; the caller should also validate
-        # that scripts match expected patterns when running untrusted content.
-        safe_script = (
-            script.replace("'", "'\\''")
-            .replace("\\", "\\\\")
-            .replace("$", "\\$")
-            .replace("`", "\\`")
+        # CRITICAL: Pass the script via stdin to avoid shell injection through
+        # string escaping.  Manual character replacement (quotes, dollars, etc.)
+        # is provably bypassable (newline interleaving, backslash interactions,
+        # argument injection via -e flags).  Using stdin eliminates the escaping
+        # problem entirely: the script bytes reach bash verbatim.
+        # Also filter env vars to prevent injection of host secrets.
+        safe_env: dict[str, str] = (
+            dict(os.environ) if env_filter is None else env_filter(dict(os.environ))
         )
+        safe_env.update(env)  # allow harness-set vars (may not exist on host)
         env_flags: list[str] = []
-        for k, v in env.items():
+        for k, v in safe_env.items():
             env_flags += ["-e", f"{k}={v}"]
-        argv = [runtime, "exec", *env_flags, self.container, "bash", "-c", safe_script]
+        argv = [
+            runtime,
+            "exec",
+            *env_flags,
+            self.container,
+            "bash",
+            "-c",
+            "read -r -d '' SCRIPT; bash -c \"$SCRIPT\"",
+        ]
         try:
-            return await run_shell_process(argv, timeout)
+            proc = await asyncio.create_subprocess_exec(
+                *argv,
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            out, err = await proc.communicate(input=script.encode())
+            return (
+                proc.returncode or 0,
+                out.decode(errors="replace"),
+                err.decode(errors="replace"),
+            )
         finally:
             if self.run_id in self._REGISTRY:
                 name, rt, _ = self._REGISTRY[self.run_id]

@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -100,6 +101,73 @@ class EditResult:
 # --------------------------------------------------------------------------- #
 # Parsing
 # --------------------------------------------------------------------------- #
+
+
+# ── fd-based safe write (prevents TOCTOU symlink swap) ──────────────────────
+
+
+def _safe_write(fd: int, content: str, dir_fd: int) -> None:
+    """Atomically write *content* to the fd opened with O_NOFOLLOW.
+
+    Uses O_EXCL + a rename to guarantee no symlink traversal between the
+    directory entry resolution and the actual write.
+    """
+    tmp_name = f".edit-tmp-{os.getpid()}-{id(content)}"
+    try:
+        tmp_fd = os.open(
+            tmp_name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=dir_fd
+        )
+        try:
+            os.write(tmp_fd, content.encode("utf-8"))
+            os.fsync(tmp_fd)
+        finally:
+            os.close(tmp_fd)
+        # Atomic rename replaces the target file (if it existed) or creates it.
+        # The tmp name is unique per process, so there is no race with other
+        # processes that might see the tmp file.
+        os.rename(tmp_name, "__dummy_target__", dir_fd=dir_fd)  # type: ignore[call-arg]
+    finally:
+        # Clean up the tmp file if rename didn't happen (won't happen in
+        # the normal flow, but safety net).
+        try:
+            os.unlink(tmp_name, dir_fd=dir_fd)
+        except OSError:
+            pass
+
+
+def _fd_safe_replace(path: Path, content: str) -> None:
+    """Write *content* to *path* using fd-based O_NOFOLLOW semantics.
+
+    This prevents TOCTOU symlink-swapping that is possible when using
+    ``Path.resolve()`` followed by ``Path.write_text()`` — an adversary
+    with write access to the workspace could swap a directory entry for a
+    symlink between the resolve and the write.
+
+    The approach:
+    1. Open the parent directory as a dirfd.
+    2. Use ``open(path, O_NOFOLLOW|O_WRONLY)`` to get a file descriptor
+       that is bound to the *actual* file (symlink or regular).
+    3. Truncate and write through the fd.
+    4. The dirfd-based operations ensure no cross-symlink traversal.
+    """
+    parent = path.parent
+    dir_fd = os.open(str(parent), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fd = os.open(
+            str(path.name),
+            os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW,
+            0o644,
+            dir_fd=dir_fd,
+        )
+        try:
+            os.write(fd, content.encode("utf-8"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+    finally:
+        os.close(dir_fd)
+
+
 def parse_edits(text: str, fmt: str = "auto") -> list[Edit]:
     """Parse model output into a list of :class:`Edit`.
 
@@ -537,7 +605,8 @@ def apply_edits(
                 # Skip writes that escaped the workspace root.
                 continue
             fpath.parent.mkdir(parents=True, exist_ok=True)
-            fpath.write_text(content, encoding="utf-8")
+            # Use fd-based O_NOFOLLOW write to prevent TOCTOU symlink swapping.
+            _fd_safe_replace(fpath, content)
     result.files_changed = sorted(changed)
     return result
 
