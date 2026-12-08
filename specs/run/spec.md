@@ -6,6 +6,7 @@ Public provenance: the rows of this spec and the contracts in [contracts/](contr
 ## Delivery mapping
 
 Component: Agent run loop
+Part: au.run — Agent run loop
 Depends-on: MEDULLA-DECISION-ENGINE-R134, ARBORA-HOST-R007
 Code: ../../meristem/graph/executor.py ../../meristem/rlm/runner.py ../../meristem/harness/plan.py
 

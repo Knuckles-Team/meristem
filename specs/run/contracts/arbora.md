@@ -1,7 +1,10 @@
 # Arbora seam contract
 
 Provider: arbora ARBORA-HOST-R007
+Provider: arbora ARBORA-WORLD-R001
 Consumer: meristem MERISTEM-RUN-R001
+Consumer: meristem MERISTEM-RUN-R019
+Consumer: meristem MERISTEM-RUN-R019.1
 
 ## Decisions
 
