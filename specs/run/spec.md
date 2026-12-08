@@ -6,6 +6,7 @@ Public provenance: the rows of this spec and the contracts in [contracts/](contr
 ## Delivery mapping
 
 Component: Agent run loop
+Part: au.run — Agent run loop
 Depends-on: MEDULLA-DECISION-ENGINE-R134, ARBORA-HOST-R007
 Code: ../../meristem/graph/executor.py ../../meristem/rlm/runner.py ../../meristem/harness/plan.py
 
@@ -40,6 +41,7 @@ A maintainer adds code to the repository. The ownership guards reject a module u
 - **FR-001**: The harness applies the received plan, limits, checkpoint and events through host ports and decides nothing. Rows: `MERISTEM-RUN-R001`.
 - **FR-001a**: The harness carries admitted image input to the model, refuses or falls back by the received mode, records images by digest and counts them in the budget. Rows: `MERISTEM-RUN-R017`.
 - **FR-001b**: The harness applies received branch, join, decision and approval-wait steps through host ports and decides nothing. Rows: `MERISTEM-RUN-R018`.
+- **FR-001c**: The harness applies the named "talk to the planet" plan floor — the served world-query family through arbora's door — and the host's plan over it, and decides nothing. Rows: `MERISTEM-RUN-R019`, `MERISTEM-RUN-R019.1`.
 - **FR-002**: The harness consumes the engine decisions it receives and refuses an invalid one. Rows: `MERISTEM-RUN-R002`, `MERISTEM-RUN-R003`, `MERISTEM-RUN-R004`, `MERISTEM-RUN-R005`, `MERISTEM-RUN-R006`, `MERISTEM-RUN-R007`, `MERISTEM-RUN-R009`, `MERISTEM-RUN-R010`, `MERISTEM-RUN-R011`.
 - **FR-003**: The ownership guards reject drift from the recorded owners. Rows: `MERISTEM-RUN-R008`, `MERISTEM-RUN-R012`, `MERISTEM-RUN-R013`, `MERISTEM-RUN-R014`, `MERISTEM-RUN-R015`, `MERISTEM-RUN-R016`.
 
@@ -64,3 +66,4 @@ Owned: the run loop, host ports, scaffold, dependency execution, history and che
 | Label | Rows | Design section | Test ID | Evidence |
 |---|---|---|---|---|
 | FR-001 | `MERISTEM-RUN-R001` | plan.md Production caller chain | T001 |  |
+| FR-001c | `MERISTEM-RUN-R019`, `MERISTEM-RUN-R019.1` | plan.md Production caller chain | T078, T079 |  |

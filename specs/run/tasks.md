@@ -77,3 +77,5 @@
 - [ ] T075 [US1] MERISTEM-RUN-R018.5 Wiring: validate and dispatch control steps.
 - [ ] T076 [US1] MERISTEM-RUN-R018.6 Control step trace events.
 - [ ] T077 [US1] MERISTEM-RUN-R018.7 Hot-path proof: control steps in the real run loop.
+- [ ] T078 [US1] MERISTEM-RUN-R019 "Talk to the planet" is a named run plan.
+- [ ] T079 [US1] MERISTEM-RUN-R019.1 The planet door is a recorded seam.

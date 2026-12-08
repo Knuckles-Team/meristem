@@ -52,6 +52,7 @@ from .dependency import (
 from .live_events import run_step
 from .media import MediaAdmission, apply_policy, reserve_images, resolve_refs
 from .metrics import MeasuredModel, RunMetrics
+from .planet_talk import names_plan, planet_talk_run_plan
 from .state import (
     GraphDeps,
     GraphState,
@@ -77,10 +78,15 @@ ModelStreamObserver = Callable[[AgentStreamEvent], Awaitable[None]]
 
 
 async def resolve_plan(request: RunRequest, config: Mapping[str, Any]) -> RunPlan:
-    """The host's plan for ``request``, else the fallback plan."""
+    """The host's plan for ``request``, else the named floor or the fallback plan."""
     provider = request.ports.run_decision_provider()
     if provider is None:
-        return bind_knowledge_tools(default_run_plan(request, config), request.ports)
+        floor = (
+            planet_talk_run_plan(request, config)
+            if names_plan(request)
+            else default_run_plan(request, config)
+        )
+        return bind_knowledge_tools(floor, request.ports)
     plan = provider(request)
     if inspect.isawaitable(plan):
         plan = await plan
