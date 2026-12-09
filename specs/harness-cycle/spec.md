@@ -2,6 +2,11 @@
 
 Owner: meristem. Cross-repo IDs: MEDULLA-ORCH-VOCAB-R801, MEDULLA-ORCH-VOCAB-R802, MEDULLA-DECISION-ENGINE-R803, MEDULLA-DECISION-ENGINE-R136.3, ARBORA-OPS-R068.
 
+## Delivery mapping
+
+Component: Harness evolution cycle
+Part: au.harness — Harness cycle and run sandbox
+
 ## Purpose and user stories
 
 The harness improves itself while a task runs. For one task, the harness proposes candidate component versions. It probes each under identical conditions. It composes the adopted harness from the measured contrast. It persists the result as graph facts. It reflects the lesson for the next task. A developer runs a task through arbora. The developer then reads the adopted harness version, the contrast and the lesson from the graph. The operator sees which component changed, why, and the evidence run behind it.

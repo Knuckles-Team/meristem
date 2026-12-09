@@ -165,3 +165,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T158 [US1] MERISTEM-HARNESS-CYCLE-R015.2 Carry the assistant profile ref in every decide request. Size: S, 1 PR, 2 hours.
 - [ ] T159 [US1] MERISTEM-HARNESS-CYCLE-R101 Emit the held-output block of a completed run. Size: S, 1 PR, 2 hours.
 - [ ] T160 [US1] MERISTEM-HARNESS-CYCLE-R102 Refuse browse targets on private, loopback, link-local or cloud-metadata addresses. Size: S, 1 PR, 2 hours.
+- [ ] T161 [US1] MERISTEM-HARNESS-CYCLE-R103 Run the code step script in a disposable sandbox with no host reach beyond the door. Size: M, 1 PR, 1 day.
