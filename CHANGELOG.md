@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.2] - 2026-12-10
+
+### Changed
+- `probe_layers()` names the network-namespace layer by a real trial launch of the code step's launcher, so a host or container that cannot give the code step its own namespace is reported once at startup.
+
 ## [6.1.1] - 2026-12-10
 
 ### Security
