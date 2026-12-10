@@ -52,7 +52,6 @@ from .dependency import (
 from .live_events import run_step
 from .media import MediaAdmission, apply_policy, reserve_images, resolve_refs
 from .metrics import MeasuredModel, RunMetrics
-from .planet_talk import names_plan, planet_talk_run_plan
 from .state import (
     GraphDeps,
     GraphState,
@@ -60,6 +59,7 @@ from .state import (
     RunFailed,
     RunPlan,
     RunPlanFailure,
+    RunPlanUnavailable,
     RunRequest,
     RunResult,
     RunStatus,
@@ -78,15 +78,22 @@ ModelStreamObserver = Callable[[AgentStreamEvent], Awaitable[None]]
 
 
 async def resolve_plan(request: RunRequest, config: Mapping[str, Any]) -> RunPlan:
-    """The host's plan for ``request``, else the named floor or the fallback plan."""
+    """The host's plan for ``request``, else the documented fallback plan.
+
+    A named plan (``metadata["run_plan"]``) is a choice, and choices belong to
+    medulla's decision engine, reached through the host's run decision
+    provider (MERISTEM-RUN-R019). Without a provider a named plan refuses:
+    meristem holds no plan catalog to substitute.
+    """
     provider = request.ports.run_decision_provider()
     if provider is None:
-        floor = (
-            planet_talk_run_plan(request, config)
-            if names_plan(request)
-            else default_run_plan(request, config)
-        )
-        return bind_knowledge_tools(floor, request.ports)
+        named = request.metadata.get("run_plan")
+        if named:
+            raise RunPlanUnavailable(
+                f"the named run plan {named!r} is a host decision: "
+                "register a run decision provider"
+            )
+        return bind_knowledge_tools(default_run_plan(request, config), request.ports)
     plan = provider(request)
     if inspect.isawaitable(plan):
         plan = await plan
