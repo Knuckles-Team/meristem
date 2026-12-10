@@ -6,6 +6,7 @@ Public provenance: the rows of this spec and the linked owner specs hold all req
 ## Delivery mapping
 
 Component: Coding harness
+Part: au.scm — Changeset Development Loop
 Depends-on: MEDULLA-SCM-R002, MEDULLA-SCM-R003, ARBORA-OPS-R848, ARBORA-OPS-R849
 References: [MEDULLA-SDLC](https://github.com/Knuckles-Team/medulla/blob/main/specs/development-lifecycle/spec.md), [ARBORA-OPS](https://github.com/Knuckles-Team/arbora/blob/main/specs/hosted-api-operations/spec.md)
 Code: ../../meristem/harness/changeset_loop.py ../../meristem/harness/edit_engine.py ../../meristem/host_ports.py
