@@ -168,3 +168,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T161 [US1] MERISTEM-HARNESS-CYCLE-R103 Run the code step script in a disposable sandbox with no host reach beyond the door. Size: M, 1 PR, 1 day.
 - [ ] T162 [US1] MERISTEM-HARNESS-CYCLE-R103 Run the code step in its own network namespace and reach the door only over one bind-mounted Unix socket. Size: M, 1 PR, 1 day.
 - [ ] T163 [US1] MERISTEM-HARNESS-CYCLE-R103 Report the code step layers a host cannot provide, by a bounded trial launch through the sandbox launcher. Size: S, 1 PR, 2 hours.
+- [ ] T164 [US1] MERISTEM-HARNESS-CYCLE-R041.3 Validate candidate ids before they become path segments: add the closed pattern and the resolved-target containment check to `scaffold_skills`, with refusal tests for traversal, absolute ids, symlinks and encoded separators.

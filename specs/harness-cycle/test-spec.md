@@ -188,3 +188,13 @@ acceptance.
 | T-161 | `MERISTEM-HARNESS-CYCLE-R103` | Planned | The test the row names | Tests: `tests/runtime/test_program_sandbox.py::test_program_text_reaches_no_host_file_socket_variable_or_process` (L2), `tests/runtime/test_program_sandbox.py::test_memory_and_wall_time_end_distinctly_and_disposal_leaves_nothing` (L2) and `tests/runtime/test_program_sandbox.py::test_a_missing_layer_refuses_before_the_argv_runs` (L1). |  |
 | T-162 | `MERISTEM-HARNESS-CYCLE-R103` | Planned | The test the row names | Tests: `tests/runtime/test_program_sandbox.py::test_outbound_tcp_fails_and_only_the_bind_mounted_door_socket_answers` (L2) and `tests/runtime/test_program_sandbox.py::test_without_its_own_network_namespace_the_run_refuses_before_the_script` (L2). |  |
 | T-163 | `MERISTEM-HARNESS-CYCLE-R103` | Planned | The test the row names | Test: `tests/runtime/test_program_sandbox.py::test_the_probe_names_netns_unless_a_trial_child_gets_its_own_namespace` (L2). |  |
+
+## Row test entries
+
+- `MERISTEM-HARNESS-CYCLE-R041.3`: `tests/harness/test_served_answers.py::test_candidate_id_escape_refused`, `tests/harness/test_served_answers.py::test_longest_allowed_candidate_id_is_written`, `tests/harness/test_served_answers.py::test_symlinked_candidate_target_refused` and `tests/harness/test_served_answers.py::test_refused_batch_writes_nothing`. The first refuses traversal, absolute, encoded-separator, empty, non-string and over-length ids; the second writes the longest allowed id; the third refuses a symlinked candidate target; the fourth proves a refused batch writes nothing.
+
+## Failure modes
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MERISTEM-HARNESS-CYCLE-R041.3` | `MERISTEM-HARNESS-CYCLE-R041.3` | n/a: the step reads no port or external state | n/a: each run scaffolds its own workspace and no second writer exists | `MERISTEM-HARNESS-CYCLE-R041.3` | n/a: a refusal ends the run and the step is not retried | `MERISTEM-HARNESS-CYCLE-R041.3` | `MERISTEM-HARNESS-CYCLE-R041.3` | n/a: no persisted state exists to migrate |

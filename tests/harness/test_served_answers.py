@@ -114,6 +114,93 @@ def test_directory_per_candidate_row(tmp_path):
     assert refused.value.code == "skill_candidate_duplicate"
 
 
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R041.3")
+@pytest.mark.parametrize(
+    "candidate_id",
+    [
+        "../escape",
+        "../../escape",
+        "..",
+        ".",
+        "/etc/passwd",
+        "..\\escape",
+        "%2e%2e%2fescape",
+        "a%2Fc0",
+        "c\x00",
+        " c0",
+        "c0 ",
+        "-c0",
+        ".c0",
+        "",
+        "c0" * 65,
+        None,
+        7,
+    ],
+)
+def test_candidate_id_escape_refused(tmp_path, candidate_id):
+    rows = [
+        {
+            "candidate_id": candidate_id,
+            "name": "n",
+            "description": "d",
+            "source_digest": "x",
+        }
+    ]
+    with pytest.raises(ConsumerRefused) as refused:
+        sa.scaffold_skills(tmp_path, rows)
+    assert refused.value.code == "skill_candidate_id_invalid"
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R041.3")
+def test_longest_allowed_candidate_id_is_written(tmp_path):
+    candidate_id = "c" + "0" * 127
+    rows = [
+        {
+            "candidate_id": candidate_id,
+            "name": "n",
+            "description": "d",
+            "source_digest": "x",
+        }
+    ]
+    written = sa.scaffold_skills(tmp_path, rows)
+    assert written == [(tmp_path / "skills" / candidate_id / "SKILL.md").resolve()]
+    assert "source_digest: x" in written[0].read_text()
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R041.3")
+def test_symlinked_candidate_target_refused(tmp_path):
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    workspace = tmp_path / "workspace"
+    (workspace / "skills").mkdir(parents=True)
+    (workspace / "skills" / "c0").symlink_to(outside)
+    rows = [
+        {"candidate_id": "c0", "name": "n", "description": "d", "source_digest": "x"}
+    ]
+    with pytest.raises(ConsumerRefused) as refused:
+        sa.scaffold_skills(workspace, rows)
+    assert refused.value.code == "skill_candidate_path_escape"
+    assert list(outside.iterdir()) == []
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R041.3")
+def test_refused_batch_writes_nothing(tmp_path):
+    rows = [
+        {"candidate_id": "good", "name": "n", "description": "d", "source_digest": "x"},
+        {
+            "candidate_id": "../escape",
+            "name": "n",
+            "description": "d",
+            "source_digest": "x",
+        },
+    ]
+    with pytest.raises(ConsumerRefused) as refused:
+        sa.scaffold_skills(tmp_path, rows)
+    assert refused.value.code == "skill_candidate_id_invalid"
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R046.1")
 async def test_stale_epoch_stops_the_step():
     port = ScriptedPort(Loops=[answer({"epoch": 1}), answer({"epoch": 2})])

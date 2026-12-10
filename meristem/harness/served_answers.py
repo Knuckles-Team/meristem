@@ -5,6 +5,7 @@ Each applies one engine answer and decides nothing (MERISTEM-HARNESS-CYCLE-R033,
 
 from __future__ import annotations
 
+import re
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -14,6 +15,9 @@ from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionPort
 
 DISTILLED_PREMISE = "distilled:model_calls=0"
+
+#: The closed single-path-segment pattern a skill-candidate id must match (R041.3).
+_CANDIDATE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 
 
 async def accept_rank(
@@ -116,14 +120,36 @@ async def run_leased_step(
     return done
 
 
+def _validated_candidate_id(candidate_id: object) -> str:
+    """Accept one candidate id only when the closed pattern allows it (R041.3)."""
+    if not isinstance(candidate_id, str) or not _CANDIDATE_ID.fullmatch(candidate_id):
+        raise ConsumerRefused("skill_candidate_id_invalid")
+    return candidate_id
+
+
+def _skills_target(workspace: Path, candidate_id: str) -> Path:
+    """Resolve one candidate id under the skills root; refuse any escape (R041.3)."""
+    root = (workspace / "skills").resolve()
+    target = (root / candidate_id / "SKILL.md").resolve()
+    if target == root or not target.is_relative_to(root):
+        raise ConsumerRefused("skill_candidate_path_escape")
+    return target
+
+
 def scaffold_skills(workspace: Path, rows: Sequence[Mapping[str, Any]]) -> list[Path]:
-    """Write ``skills/<candidate_id>/SKILL.md`` per row and nothing else (R041.1)."""
-    ids = [str(row["candidate_id"]) for row in rows]
-    if len(set(ids)) != len(ids):
+    """Write ``skills/<candidate_id>/SKILL.md`` per row and nothing else (R041.1).
+
+    A candidate id becomes a path segment only after the closed pattern accepts
+    it and the resolved target stays under the resolved skills root (R041.3).
+    Every row is validated before any row is written; a refused batch writes
+    nothing.
+    """
+    candidates = [_validated_candidate_id(row.get("candidate_id")) for row in rows]
+    if len(set(candidates)) != len(candidates):
         raise ConsumerRefused("skill_candidate_duplicate")
+    targets = [_skills_target(workspace, candidate_id) for candidate_id in candidates]
     written: list[Path] = []
-    for row in rows:
-        target = workspace / "skills" / str(row["candidate_id"]) / "SKILL.md"
+    for row, target in zip(rows, targets, strict=True):
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(
             "---\n"
