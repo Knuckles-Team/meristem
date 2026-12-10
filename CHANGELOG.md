@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.3] - 2026-12-10
+
+### Security
+- Skill scaffolding refuses a candidate id that could leave the run workspace's `skills` root. An id must match `[A-Za-z0-9][A-Za-z0-9_-]{0,127}` (`skill_candidate_id_invalid`), and a target that resolves outside the root, including through a symlink, refuses `skill_candidate_path_escape`. A refused batch writes nothing.
+
+### Changed
+- The release's fresh-venv import check waits until PyPI lists the new version in both the JSON API and the simple index, so index lag fails as "index not updated" rather than a resolver error.
+
 ## [6.1.2] - 2026-12-10
 
 ### Changed
