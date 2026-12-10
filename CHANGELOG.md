@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.0] - 2026-12-10
+
+### Added
+- The code step runs its script in a disposable sandbox (`MERISTEM-HARNESS-CYCLE-R097`): `program_sandbox` and `run_code_step`.
+
+### Changed
+- A named run plan is the host's decision; the harness carries no plan floor of its own (`MERISTEM-RUN-R019`).
+- Every spec declares its Canopy part.
+
+### Dependencies
+- External floors lifted to the latest releases, and the lock refreshed.
+
 ## [6.0.2] - 2026-12-03
 
 ## [6.0.1] - 2026-12-03
