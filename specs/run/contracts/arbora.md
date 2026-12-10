@@ -1,10 +1,8 @@
 # Arbora seam contract
 
 Provider: arbora ARBORA-HOST-R007
-Provider: arbora ARBORA-WORLD-R001
 Consumer: meristem MERISTEM-RUN-R001
 Consumer: meristem MERISTEM-RUN-R019
-Consumer: meristem MERISTEM-RUN-R019.1
 
 ## Decisions
 
@@ -16,7 +14,7 @@ Consumer: meristem MERISTEM-RUN-R019.1
 | Messaging adapters, request identity, readiness | arbora | Owned by arbora. |
 | Process configuration | split | Connector base settings belong to the connector SDK. Meristem keeps no settings module: its only environment reads are the directory roots in `meristem/core/paths.py`, and `MERISTEM-RUN-R014` gates the package against duplicate environment readers. |
 | Run execution | meristem | Meristem runs the loop. Arbora admits the run and passes the plan through host ports. |
-| Served world queries (`world.bbox`, `world.nearby`, `world.track`, `world.timeline`, `world.layers.rollup`, `world.entity.resolve`) | arbora | Owned by arbora (`ARBORA-WORLD-R001`..`R007`). Meristem names the family in its "talk to the planet" plan floor (`MERISTEM-RUN-R019`); the host binds the operations through the native toolset provider. |
+| Named run plans | medulla, through arbora | A named plan is a choice: arbora's `decide_run` asks medulla's decision engine and returns the `RunPlan`; meristem applies it and holds no plan catalog (`MERISTEM-RUN-R019`). |
 
 ## Allowed call direction
 
@@ -53,7 +51,7 @@ Meristem refuses with typed exceptions and never substitutes a local default for
 ## Test vectors
 
 - `tests/test_host_ports.py`, `tests/test_run_loop.py` and `tests/test_hosted_run.py` hold the meristem-side vectors with a recorded host.
-- `tests/test_planet_talk.py` holds the meristem-side vectors of the planet-talk floor: the named selection, the fail-closed model, the tool set and the host provider winning.
+- `tests/test_named_run_plan.py` holds the named-plan vectors: the host's plan applied, and a named plan without a provider refused.
 - `tests/gates/test_boundary_removal_census.py` holds the absence checks for the capabilities arbora owns.
 - The arbora side proves the binding in its own host-composition tests.
 
@@ -61,5 +59,5 @@ Meristem refuses with typed exceptions and never substitutes a local default for
 
 | Side | Spec IDs |
 |---|---|
-| Provider | ARBORA-HOST-R007, ARBORA-HOST-R011, ARBORA-HOST-R027.1, ARBORA-WORLD-R001 |
-| Consumer | MERISTEM-RUN-R001, MERISTEM-RUN-R008, MERISTEM-RUN-R014, MERISTEM-RUN-R016, MERISTEM-RUN-R019, MERISTEM-RUN-R019.1 |
+| Provider | ARBORA-HOST-R007, ARBORA-HOST-R011, ARBORA-HOST-R027.1 |
+| Consumer | MERISTEM-RUN-R001, MERISTEM-RUN-R008, MERISTEM-RUN-R014, MERISTEM-RUN-R016, MERISTEM-RUN-R019 |
