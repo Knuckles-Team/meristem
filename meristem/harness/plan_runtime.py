@@ -43,6 +43,7 @@ from meristem.host_ports import (
     PlanState,
     ScaffoldPublisher,
 )
+from meristem.runtime.program_sandbox import ProgramSandbox
 
 _ITEMS = TypeAdapter(list[PlanItem])
 
@@ -1132,6 +1133,9 @@ __all__ = [
     "ContextPackage",
     "ContextReplacement",
     "CouncilDecision",
+    "CODE_STEP_RETURN_MAX_BYTES",
+    "CODE_STEP_RETURN_TOO_LARGE",
+    "CodeStepResult",
     "CouncilPosition",
     "CurriculumDecision",
     "FallbackWindow",
@@ -1149,6 +1153,7 @@ __all__ = [
     "consider_context_replacement",
     "order_skills",
     "record_injected_insights",
+    "run_code_step",
     "run_fallback_window",
     "run_horizons",
     "submit_branch_outcomes",
@@ -1161,7 +1166,6 @@ __all__ = [
 
 CODE_STEP_RETURN_TOO_LARGE = "CODE_STEP_RETURN_TOO_LARGE"
 CODE_STEP_RETURN_MAX_BYTES = 16384
-CODE_STEP_TIMEOUT_SECONDS = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -1171,27 +1175,32 @@ class CodeStepResult:
     status: str
     value: str = ""
     code: str | None = None
+    exit_code: int | None = None
 
 
 async def run_code_step(
     step: Mapping[str, Any],
-    workspace: Any,
+    sandbox: ProgramSandbox,
     *,
     return_max_bytes: int = CODE_STEP_RETURN_MAX_BYTES,
 ) -> CodeStepResult:
-    """Run a received compiled script in the sandbox; make no model call.
+    """Run a received script in its own disposable sandbox; make no model call.
 
-    The script calls served operations by operation id from inside the
-    sandbox. Its standard output is the return value. Intermediate results
-    stay in the sandbox; a return above ``return_max_bytes`` fails the step.
+    The script calls served operations through the door the sandbox names.
+    Its standard output is the return value; its standard error and every
+    intermediate result stay in the sandbox, which is disposed on every path.
+    A return above ``return_max_bytes`` fails the step, and so does a script
+    that does not exit 0, under its sandbox ending.
     """
     if step.get("mode") != "code":
         raise ValueError("run_code_step needs a step with mode code")
-    exit_code, out, _err = await workspace.exec_shell(
-        str(step["script"]), {}, CODE_STEP_TIMEOUT_SECONDS
-    )
-    if exit_code != 0:
-        return CodeStepResult("failed", code=f"EXIT_{exit_code}")
-    if len(out.encode()) > return_max_bytes:
+    outcome = await sandbox.run(str(step["script"]), stdout_max_bytes=return_max_bytes)
+    if outcome.stdout_exceeded:
         return CodeStepResult("failed", code=CODE_STEP_RETURN_TOO_LARGE)
-    return CodeStepResult("completed", value=out)
+    if outcome.ending != "exited" or outcome.exit_code != 0:
+        return CodeStepResult(
+            "failed", code=outcome.ending, exit_code=outcome.exit_code
+        )
+    return CodeStepResult(
+        "completed", value=outcome.stdout.decode("utf-8", "replace"), exit_code=0
+    )
