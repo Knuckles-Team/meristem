@@ -135,8 +135,11 @@ def python_runtime_paths() -> tuple[Path, ...]:
     return tuple(sorted(path for path in resolved if path.exists()))
 
 
-def probe_layers() -> tuple[str, ...]:
-    """Name each layer this platform cannot provide."""
+def _kernel_layers() -> tuple[str, ...]:
+    """Name each kernel layer this platform cannot provide, without a launch.
+
+    The default probe of a sandbox, whose own launch is the namespace trial.
+    """
     if not sys.platform.startswith("linux"):
         return LAYERS
     missing: list[str] = []
@@ -145,6 +148,102 @@ def probe_layers() -> tuple[str, ...]:
     if _landlock_abi() < _LANDLOCK_NET_ABI:
         missing.append("landlock")
     return tuple(missing)
+
+
+# The trial child's script: the door socket must be in its mount view.
+_TRIAL_SCRIPT = (
+    "import os, stat\n"
+    f"mode = os.stat(os.environ[{DOOR_SOCKET_ENV!r}]).st_mode\n"
+    "print('ok' if stat.S_ISSOCK(mode) else 'no door')\n"
+)
+
+
+def probe_layers(
+    namespace_tool: Path | str | None = None,
+    *,
+    deadline_s: float = 5.0,
+    work_root: Path | str | None = None,
+) -> tuple[str, ...]:
+    """Name each layer a code step could not get here, by a real trial launch.
+
+    The kernel layers are checked in place. ``netns`` is checked by launching
+    one trivial child through the same launcher and argv a sandbox uses, with
+    a door socket bind-mounted: the child verifies it sits in a fresh network
+    namespace, applies every layer and confirms the door socket is in view.
+    An absent launcher, a launch that fails, a child left in the launching
+    namespace, a missing door socket, or no answer within ``deadline_s``
+    seconds each name ``netns``; a child that stops at another layer names it.
+    """
+    missing = set(_kernel_layers())
+    if "netns" not in missing:
+        missing.update(_trial_launch(namespace_tool, deadline_s, work_root))
+    return tuple(layer for layer in LAYERS if layer in missing)
+
+
+def _trial_launch(
+    namespace_tool: Path | str | None,
+    deadline_s: float,
+    work_root: Path | str | None,
+) -> tuple[str, ...]:
+    import socket
+    import subprocess
+
+    root = Path(tempfile.mkdtemp(prefix="program-sandbox-probe-", dir=work_root))
+    try:
+        door_path = root / "door.sock"
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as door:
+            # Bind through the directory's descriptor: a socket path is
+            # limited to 108 bytes, a work root is not.
+            root_fd = os.open(root, os.O_PATH | os.O_DIRECTORY | os.O_CLOEXEC)
+            try:
+                door.bind(f"/proc/self/fd/{root_fd}/{door_path.name}")
+            finally:
+                os.close(root_fd)
+            sandbox = ProgramSandbox(
+                SandboxLimits(
+                    memory_bytes=512 * 1024 * 1024,
+                    wall_time_ms=max(1, math.ceil(deadline_s * 1000)),
+                    process_count=8,
+                    grace_ms=0,
+                ),
+                runtime_paths=python_runtime_paths(),
+                door_socket=door_path,
+                env={},
+                namespace_tool=namespace_tool,
+            )
+            tool = sandbox.namespace_tool
+            if tool is None or not os.access(tool, os.X_OK):
+                return ("netns",)
+            sandbox.workdir = root / "work"
+            sandbox.workdir.mkdir()
+            try:
+                child = subprocess.Popen(
+                    sandbox._launch_argv(str(tool), sandbox.workdir),
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    cwd=sandbox.workdir,
+                    env=sandbox.env,
+                    start_new_session=True,
+                )
+            except OSError:
+                return ("netns",)
+            config = sandbox._config(_TRIAL_SCRIPT).encode("utf-8") + b"\n"
+            try:
+                stdout, _ = child.communicate(config, timeout=deadline_s)
+            except subprocess.TimeoutExpired:
+                with contextlib.suppress(ProcessLookupError, PermissionError):
+                    os.killpg(child.pid, signal.SIGKILL)
+                child.communicate()
+                return ("netns",)
+            code = child.wait()
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    if stdout == _READY + b"ok\n" and code == 0:
+        return ()
+    if not stdout.startswith(_READY):
+        return (_layer_for_exit(code),)
+    return ("netns",)
 
 
 class ProgramSandbox:
@@ -158,7 +257,7 @@ class ProgramSandbox:
         door_socket: Path | str | None,
         env: Mapping[str, str],
         work_root: Path | str | None = None,
-        probe: Callable[[], Sequence[str]] = probe_layers,
+        probe: Callable[[], Sequence[str]] = _kernel_layers,
         namespace_tool: Path | str | None = None,
     ) -> None:
         self.limits = limits

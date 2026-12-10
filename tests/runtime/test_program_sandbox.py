@@ -17,6 +17,7 @@ from meristem.runtime.program_sandbox import (
     ProgramSandbox,
     SandboxLimits,
     SandboxRefusal,
+    probe_layers,
     python_runtime_paths,
 )
 
@@ -223,6 +224,13 @@ async def test_outbound_tcp_fails_and_only_the_bind_mounted_door_socket_answers(
     )
 
 
+# Stand-in launchers: one that fails, one that runs the child in the launching
+# namespace (as a container without user namespaces would), one that hangs.
+_FAILING = "raise SystemExit(1)\n"
+_SHARED = "argv = sys.argv[sys.argv.index('--') + 1 :]\nos.execv(argv[0], argv)\n"
+_HANGING = "read, _ = os.pipe()\nos.read(read, 1)\n"
+
+
 def _launcher(tmp_path: Path, name: str, body: str) -> Path:
     """A stand-in namespace launcher written in Python, no host program."""
     path = tmp_path / name
@@ -237,14 +245,9 @@ async def test_without_its_own_network_namespace_the_run_refuses_before_the_scri
 ):
     work = tmp_path / "work"
     work.mkdir()
-    failing = _launcher(tmp_path, "failing", "raise SystemExit(1)\n")
-    # Runs the child in the launching namespace, as a container without user
-    # namespaces would; the child's own check must refuse.
-    shared = _launcher(
-        tmp_path,
-        "shared",
-        "argv = sys.argv[sys.argv.index('--') + 1 :]\nos.execv(argv[0], argv)\n",
-    )
+    failing = _launcher(tmp_path, "failing", _FAILING)
+    # The child's own check must refuse a launcher that skips the namespace.
+    shared = _launcher(tmp_path, "shared", _SHARED)
     for tool in (tmp_path / "absent", failing, shared):
         marker = tmp_path / "ran"
         sandbox = _sandbox(work, None, probe=tuple, namespace_tool=tool)
@@ -257,6 +260,26 @@ async def test_without_its_own_network_namespace_the_run_refuses_before_the_scri
             ("netns",),
         ), tool
         assert not marker.exists()
+    assert list(work.iterdir()) == []
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
+def test_the_probe_names_netns_unless_a_trial_child_gets_its_own_namespace(
+    tmp_path: Path,
+):
+    work = tmp_path / "work"
+    work.mkdir()
+    stand_ins = [tmp_path / "absent"] + [
+        _launcher(tmp_path, name, body)
+        for name, body in (
+            ("failing", _FAILING),
+            ("shared", _SHARED),
+            ("hanging", _HANGING),
+        )
+    ]
+    for tool in stand_ins:
+        assert probe_layers(tool, deadline_s=0.3, work_root=work) == ("netns",), tool
+    assert probe_layers(deadline_s=5.0, work_root=work) == ()
     assert list(work.iterdir()) == []
 
 
