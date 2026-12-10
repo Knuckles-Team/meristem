@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.1] - 2026-12-10
+
+### Security
+- The code step runs in its own network namespace. Its only way out is the door, through one Unix socket that is bind-mounted in; seccomp allows only Unix stream sockets, and Landlock denies every TCP bind and connect. A host that cannot give the run its own namespace refuses with `SANDBOX_CAPABILITY_MISSING` before any script runs. Hosts that run the code step need the bubblewrap launcher installed.
+
 ## [6.1.0] - 2026-12-10
 
 ### Added
