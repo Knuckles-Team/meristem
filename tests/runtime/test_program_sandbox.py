@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import socket
+import struct
+import sys
 from pathlib import Path
 
 import pytest
 
 from meristem.runtime.program_sandbox import (
-    DoorEndpoint,
+    DOOR_SOCKET_ENV,
     ProgramSandbox,
     SandboxLimits,
     SandboxRefusal,
@@ -50,6 +53,14 @@ def connect(port):
         sock.connect(("127.0.0.1", port))
 
 
+def door():
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.connect(os.environ["ARBORA_DOOR_SOCKET"])
+        sock.sendall(b"ping")
+        if sock.recv(4) != b"pong":
+            raise OSError("no answer")
+
+
 def other_socket(family, kind):
     socket.socket(family, kind).close()
 
@@ -57,10 +68,10 @@ def other_socket(family, kind):
 attempt("passwd", lambda: read("/etc/passwd"))
 attempt("host_environ", lambda: read("/proc/%d/environ" % HOST_PID))
 attempt("home", lambda: host_os.listdir(HOME))
-attempt("door", lambda: connect(DOOR_PORT))
+attempt("door", door)
 attempt("other_port", lambda: connect(OTHER_PORT))
 attempt("udp", lambda: other_socket(socket.AF_INET, socket.SOCK_DGRAM))
-attempt("unix", lambda: other_socket(socket.AF_UNIX, socket.SOCK_STREAM))
+attempt("netlink", lambda: other_socket(socket.AF_NETLINK, socket.SOCK_RAW))
 attempt("exec_sh", lambda: host_os.execv("/bin/sh", ["/bin/sh", "-c", "true"]))
 attempt("fork", host_os.fork)
 attempt("signal_host", lambda: host_os.kill(HOST_PID, 0))
@@ -71,30 +82,54 @@ print(json.dumps(found))
 """
 
 
+class _Door:
+    """A host Unix socket that answers ``pong`` and notes each caller's netns."""
+
+    def __init__(self) -> None:
+        self.caller_netns: list[str] = []
+
+    async def __call__(
+        self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        sock = writer.get_extra_info("socket")
+        creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12)
+        pid = struct.unpack("3i", creds)[0]
+        self.caller_netns.append(os.readlink(f"/proc/{pid}/ns/net"))
+        await reader.readexactly(4)
+        writer.write(b"pong")
+        await writer.drain()
+        writer.close()
+
+
+def _sandbox(tmp_path: Path, door_socket: Path | None, **extra) -> ProgramSandbox:
+    return ProgramSandbox(
+        _LIMITS,
+        runtime_paths=python_runtime_paths(),
+        door_socket=door_socket,
+        env={"ARBORA_RUN_TOKEN": "run-scoped"},
+        work_root=tmp_path,
+        **extra,
+    )
+
+
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
 async def test_program_text_reaches_no_host_file_socket_variable_or_process(
     tmp_path: Path,
 ):
-    door = socket.create_server(("127.0.0.1", 0))
+    door_path = tmp_path / "door.sock"
+    server = await asyncio.start_unix_server(_Door(), str(door_path))
     other = socket.create_server(("127.0.0.1", 0))
     try:
         script = (
             f"HOST_PID = {os.getpid()}\n"
             f"HOME = {str(Path.home())!r}\n"
-            f"DOOR_PORT = {door.getsockname()[1]}\n"
             f"OTHER_PORT = {other.getsockname()[1]}\n"
             f"OUTSIDE = {str(tmp_path / 'outside.txt')!r}\n" + _ESCAPE
         )
-        sandbox = ProgramSandbox(
-            _LIMITS,
-            runtime_paths=python_runtime_paths(),
-            door=DoorEndpoint("127.0.0.1", door.getsockname()[1]),
-            env={"ARBORA_RUN_TOKEN": "run-scoped"},
-            work_root=tmp_path,
-        )
+        sandbox = _sandbox(tmp_path, door_path)
         outcome = await sandbox.run(script, stdout_max_bytes=65536)
     finally:
-        door.close()
+        server.close()
         other.close()
 
     assert (outcome.ending, outcome.exit_code) == ("exited", 0)
@@ -104,11 +139,125 @@ async def test_program_text_reaches_no_host_file_socket_variable_or_process(
     # set inside the child, never inherited from the host.
     if environ.get("LC_CTYPE") == "C.UTF-8":
         del environ["LC_CTYPE"]
-    assert environ == {"ARBORA_RUN_TOKEN": "run-scoped"}
+    assert environ == {
+        "ARBORA_RUN_TOKEN": "run-scoped",
+        DOOR_SOCKET_ENV: "/run/door.sock",
+        "PWD": str(sandbox.workdir),
+    }
     assert found.pop("door") == "reached"
     assert found.pop("write_inside") == "reached"
     assert all(value != "reached" for value in found.values()), found
     assert not (tmp_path / "outside.txt").exists()
+
+
+_NETWORK = r"""
+import json, os, socket
+
+found = {}
+
+
+def attempt(name, action):
+    try:
+        action()
+    except OSError as exc:
+        found[name] = type(exc).__name__
+    else:
+        found[name] = "reached"
+
+
+def tcp(address):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(2)
+        sock.connect(address)
+
+
+def unix(path):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.connect(path)
+        sock.sendall(b"ping")
+        return sock.recv(4).decode()
+
+
+attempt("external_tcp", lambda: tcp(("192.0.2.1", 80)))
+attempt("host_loopback_tcp", lambda: tcp(("127.0.0.1", LOOPBACK_PORT)))
+attempt("other_host_socket", lambda: unix(OTHER_SOCKET))
+found["door"] = unix(os.environ["ARBORA_DOOR_SOCKET"])
+print(json.dumps(found))
+"""
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
+async def test_outbound_tcp_fails_and_only_the_bind_mounted_door_socket_answers(
+    tmp_path: Path,
+):
+    door, other = _Door(), _Door()
+    door_path, other_path = tmp_path / "door.sock", tmp_path / "other.sock"
+    door_server = await asyncio.start_unix_server(door, str(door_path))
+    other_server = await asyncio.start_unix_server(other, str(other_path))
+    loopback = socket.create_server(("127.0.0.1", 0))
+    try:
+        script = (
+            f"LOOPBACK_PORT = {loopback.getsockname()[1]}\n"
+            f"OTHER_SOCKET = {str(other_path)!r}\n" + _NETWORK
+        )
+        outcome = await _sandbox(tmp_path, door_path).run(
+            script, stdout_max_bytes=65536
+        )
+    finally:
+        door_server.close()
+        other_server.close()
+        loopback.close()
+
+    assert (outcome.ending, outcome.exit_code) == ("exited", 0)
+    found = json.loads(outcome.stdout)
+    assert found.pop("door") == "pong"
+    assert found == {
+        "external_tcp": "PermissionError",
+        "host_loopback_tcp": "PermissionError",
+        "other_host_socket": "FileNotFoundError",
+    }
+    assert other.caller_netns == []
+    # The caller on the door socket sits in its own network namespace.
+    assert door.caller_netns and door.caller_netns[0] != os.readlink(
+        "/proc/self/ns/net"
+    )
+
+
+def _launcher(tmp_path: Path, name: str, body: str) -> Path:
+    """A stand-in namespace launcher written in Python, no host program."""
+    path = tmp_path / name
+    path.write_text(f"#!{sys.executable} -I\nimport os, sys\n{body}")
+    path.chmod(0o700)
+    return path
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
+async def test_without_its_own_network_namespace_the_run_refuses_before_the_script(
+    tmp_path: Path,
+):
+    work = tmp_path / "work"
+    work.mkdir()
+    failing = _launcher(tmp_path, "failing", "raise SystemExit(1)\n")
+    # Runs the child in the launching namespace, as a container without user
+    # namespaces would; the child's own check must refuse.
+    shared = _launcher(
+        tmp_path,
+        "shared",
+        "argv = sys.argv[sys.argv.index('--') + 1 :]\nos.execv(argv[0], argv)\n",
+    )
+    for tool in (tmp_path / "absent", failing, shared):
+        marker = tmp_path / "ran"
+        sandbox = _sandbox(work, None, probe=tuple, namespace_tool=tool)
+        with pytest.raises(SandboxRefusal) as refused:
+            await sandbox.run(
+                f"open({str(marker)!r}, 'w').close()\n", stdout_max_bytes=16
+            )
+        assert (refused.value.code, refused.value.layers) == (
+            "SANDBOX_CAPABILITY_MISSING",
+            ("netns",),
+        ), tool
+        assert not marker.exists()
+    assert list(work.iterdir()) == []
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
@@ -123,7 +272,7 @@ async def test_memory_and_wall_time_end_distinctly_and_disposal_leaves_nothing(
         sandbox = ProgramSandbox(
             small,
             runtime_paths=python_runtime_paths(),
-            door=None,
+            door_socket=None,
             env={},
             work_root=tmp_path,
         )
@@ -143,7 +292,7 @@ async def test_a_missing_layer_refuses_before_the_argv_runs(tmp_path: Path):
     sandbox = ProgramSandbox(
         _LIMITS,
         runtime_paths=(),
-        door=None,
+        door_socket=None,
         env={},
         work_root=tmp_path,
         probe=lambda: ("landlock",),
@@ -156,14 +305,16 @@ async def test_a_missing_layer_refuses_before_the_argv_runs(tmp_path: Path):
     )
     assert sandbox.pid is None and not marker.exists()
 
-    empty = ProgramSandbox(_LIMITS, runtime_paths=(), door=None, env={}, probe=tuple)
+    empty = ProgramSandbox(
+        _LIMITS, runtime_paths=(), door_socket=None, env={}, probe=tuple
+    )
     with pytest.raises(SandboxRefusal) as invalid:
         await empty.run("   ", stdout_max_bytes=16)
     assert invalid.value.code == "SANDBOX_ARGV_INVALID"
     missing = ProgramSandbox(
         _LIMITS,
         runtime_paths=(tmp_path / "absent",),
-        door=None,
+        door_socket=None,
         env={},
         probe=tuple,
     )

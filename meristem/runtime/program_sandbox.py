@@ -3,22 +3,30 @@
 One sandbox runs one received Python script and is disposed when the step
 ends, on every path. The script runs as its own process in its own process
 group, in a fresh empty working directory, with an empty environment plus the
-allowlist the run passes; no host variable is inherited (the interpreter may
-still coerce a C locale to ``LC_CTYPE=C.UTF-8`` by itself). Only its stdin and
-stdout pipes reach the harness; stderr is discarded.
+allowlist the run passes, and ``PWD`` naming that directory (the launcher sets
+it); no host variable is inherited (the interpreter may still coerce a C
+locale to ``LC_CTYPE=C.UTF-8`` by itself). Only its stdin and stdout pipes
+reach the harness; stderr is discarded.
 
-On Linux four layers confine it, each required, applied in the child before
-the script's first line runs:
+On Linux five layers confine it, each required, applied before the script's
+first line runs:
 
+* its own network namespace and mount view, made by an unprivileged
+  namespace launcher (``bwrap``): no interface other than the namespace's own
+  loopback, so no route to the host or beyond; the only paths in view are the
+  runtime paths (read-only), the working directory and the one door socket,
+  bind-mounted at ``DOOR_SOCKET_PATH`` and named to the script in
+  ``DOOR_SOCKET_ENV``. The child verifies the namespace before anything else;
 * resource limits: ``memory_bytes`` as the address-space limit,
   ``process_count`` as the task limit, a CPU backstop from ``wall_time_ms``,
   no core files; a value is only ever lowered, never raised;
 * ``no_new_privs``;
 * Landlock: read-only access to the listed runtime paths, full access to the
-  working directory only, and TCP connect only to the door's port;
+  working directory only, no TCP bind or connect at all, and no abstract Unix
+  socket or signal outside the sandbox;
 * a seccomp filter: no program start, no process other than a thread, no
-  socket other than TCP, no signal to another process, no tracing and no
-  namespace, mount or io_uring escape.
+  socket other than a Unix stream socket, no signal to another process, no
+  tracing and no namespace, mount or io_uring escape.
 
 A layer the platform cannot provide refuses ``SANDBOX_CAPABILITY_MISSING``
 naming it before the script runs; there is no degraded path. The module uses
@@ -37,6 +45,7 @@ import os
 import runpy
 import shutil
 import signal
+import stat
 import sys
 import tempfile
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -44,7 +53,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-LAYERS = ("rlimits", "no_new_privs", "landlock", "seccomp")
+LAYERS = ("netns", "rlimits", "no_new_privs", "landlock", "seccomp")
+
+# Where the door socket appears inside the sandbox, and the variable that
+# names it to the script.
+DOOR_SOCKET_PATH = "/run/door.sock"
+DOOR_SOCKET_ENV = "ARBORA_DOOR_SOCKET"
+
+# Top-level links a merged-usr system resolves its loader through.
+_SYSTEM_LINKS = ("/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32")
 
 SandboxEnding = Literal["exited", "wall_time_exceeded", "memory_exceeded"]
 
@@ -86,14 +103,6 @@ class SandboxLimits:
             process_count=quota.process_count,
             grace_ms=quota.grace_ms,
         )
-
-
-@dataclass(frozen=True, slots=True)
-class DoorEndpoint:
-    """The one served-operation address the script may connect to."""
-
-    host: str
-    port: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,17 +155,22 @@ class ProgramSandbox:
         limits: SandboxLimits,
         *,
         runtime_paths: Iterable[Path | str],
-        door: DoorEndpoint | None,
+        door_socket: Path | str | None,
         env: Mapping[str, str],
         work_root: Path | str | None = None,
         probe: Callable[[], Sequence[str]] = probe_layers,
+        namespace_tool: Path | str | None = None,
     ) -> None:
         self.limits = limits
         self.runtime_paths = tuple(Path(path) for path in runtime_paths)
-        self.door = door
+        self.door_socket = Path(door_socket) if door_socket is not None else None
         self.env = dict(env)
+        if self.door_socket is not None:
+            self.env[DOOR_SOCKET_ENV] = DOOR_SOCKET_PATH
         self.work_root = Path(work_root) if work_root is not None else None
         self._probe = probe
+        tool = namespace_tool if namespace_tool is not None else shutil.which("bwrap")
+        self.namespace_tool = Path(tool) if tool is not None else None
         self.pid: int | None = None
         self.workdir: Path | None = None
         self._process: asyncio.subprocess.Process | None = None
@@ -172,16 +186,17 @@ class ProgramSandbox:
     async def start(self, script: str) -> None:
         """Refuse or launch the confined script."""
         self._validate(script)
-        missing = tuple(self._probe())
+        missing = list(self._probe())
+        tool = self.namespace_tool
+        if tool is None or not os.access(tool, os.X_OK):
+            missing.insert(0, "netns")
         if missing:
             raise SandboxRefusal("SANDBOX_CAPABILITY_MISSING", missing)
         self.workdir = Path(
             tempfile.mkdtemp(prefix="program-sandbox-", dir=self.work_root)
         )
         self._process = await asyncio.create_subprocess_exec(
-            sys.executable,
-            "-I",
-            str(Path(__file__).resolve()),
+            *self._launch_argv(str(tool), self.workdir),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL,
@@ -226,6 +241,30 @@ class ProgramSandbox:
         absent = [str(path) for path in self.runtime_paths if not path.exists()]
         if absent:
             raise SandboxRefusal("SANDBOX_ARGV_INVALID", detail=f"absent: {absent}")
+        door = self.door_socket
+        if door is not None and not (
+            door.exists() and stat.S_ISSOCK(door.stat().st_mode)
+        ):
+            raise SandboxRefusal(
+                "SANDBOX_ARGV_INVALID", detail=f"door is not a socket: {door}"
+            )
+
+    def _launch_argv(self, tool: str, workdir: Path) -> list[str]:
+        """The namespace launcher's argv: a fresh namespace set and mount view."""
+        module = str(Path(__file__).resolve())
+        argv = [tool, "--unshare-all", "--die-with-parent", "--proc", "/proc"]
+        mounted = [str(path) for path in self.runtime_paths]
+        for path in mounted:
+            argv += ["--ro-bind", path, path]
+        links = [link for link in _SYSTEM_LINKS if os.path.islink(link)]
+        links += _symlinks_on_the_way(sys.executable)
+        for link in dict.fromkeys(links):
+            if not any(Path(link).is_relative_to(path) for path in mounted):
+                argv += ["--symlink", os.readlink(link), link]
+        argv += ["--ro-bind", module, module, "--bind", str(workdir), str(workdir)]
+        if self.door_socket is not None:
+            argv += ["--bind", str(self.door_socket), DOOR_SOCKET_PATH]
+        return [*argv, "--chdir", str(workdir), "--", sys.executable, "-I", module]
 
     def _config(self, script: str) -> str:
         return json.dumps(
@@ -233,7 +272,7 @@ class ProgramSandbox:
                 "script": script,
                 "runtime_paths": [str(path) for path in self.runtime_paths],
                 "workdir": str(self.workdir),
-                "door_port": self.door.port if self.door is not None else None,
+                "host_netns": os.stat("/proc/self/ns/net").st_ino,
                 "memory_bytes": self.limits.memory_bytes,
                 "wall_time_ms": self.limits.wall_time_ms,
                 "process_count": self.limits.process_count,
@@ -274,9 +313,27 @@ class ProgramSandbox:
             os.killpg(self.pid, signum)
 
 
+def _symlinks_on_the_way(path: str) -> list[str]:
+    """Every symbolic link met while resolving ``path``, so it resolves inside."""
+    found: list[str] = []
+    pending = [path]
+    while pending and len(found) < 40:
+        current = Path(os.path.abspath(pending.pop()))
+        for index in range(2, len(current.parts) + 1):
+            prefix = str(Path(*current.parts[:index]))
+            if os.path.islink(prefix):
+                found.append(prefix)
+                target = os.path.join(os.path.dirname(prefix), os.readlink(prefix))
+                rest = current.parts[index:]
+                pending.append(str(Path(target, *rest)))
+                break
+    return found
+
+
 def _layer_for_exit(code: int) -> str:
+    """The layer a pre-ready exit names; the launcher failing names ``netns``."""
     index = code - _LAYER_EXIT_BASE
-    return LAYERS[index] if 0 <= index < len(LAYERS) else "sandbox"
+    return LAYERS[index] if 0 <= index < len(LAYERS) else "netns"
 
 
 # ---------------------------------------------------------------------------
@@ -421,7 +478,7 @@ def _seccomp_program(
     alu_and = 0x54
     allow, kill = 0x7FFF0000, 0x80000000
     eperm, enosys = 0x00050000 | 1, 0x00050000 | 38
-    clone_thread, af_inet, af_inet6, sock_stream = 0x10000, 2, 10, 1
+    clone_thread, af_unix, sock_stream = 0x10000, 1, 1
     nr, arch, arg0, arg1 = 0, 4, 16, 24
 
     program = [
@@ -444,12 +501,11 @@ def _seccomp_program(
         (ret, 0, 0, eperm),
     ]
     program.append((ld_w_abs, 0, 0, nr))
-    # socket: TCP over IPv4 or IPv6 only; Landlock narrows connect to the door.
+    # socket: a Unix stream socket only; the mount view holds one door socket.
     program += [
-        (jeq, 0, 8, table.socket),
+        (jeq, 0, 7, table.socket),
         (ld_w_abs, 0, 0, arg0),
-        (jeq, 1, 0, af_inet),
-        (jeq, 0, 4, af_inet6),
+        (jeq, 0, 4, af_unix),
         (ld_w_abs, 0, 0, arg1),
         (alu_and, 0, 0, 0xF),
         (jeq, 0, 1, sock_stream),
@@ -519,9 +575,7 @@ def _fs_access(abi: int) -> tuple[int, int]:
     return handled, read_only
 
 
-def _install_landlock(
-    runtime_paths: Sequence[str], workdir: str, door_port: int | None
-) -> None:
+def _install_landlock(runtime_paths: Sequence[str], workdir: str) -> None:
     import ctypes
 
     libc = _libc()
@@ -541,10 +595,6 @@ def _install_landlock(
             (workdir, handled)
         ]:
             _landlock_path(libc, ruleset, path, rights, file_rights & handled)
-        if door_port is not None:
-            net = (ctypes.c_uint64 * 2)(1 << 1, door_port)
-            if libc.syscall(445, ruleset, 2, ctypes.byref(net), 0) != 0:
-                raise OSError(ctypes.get_errno(), "landlock door rule")
         if libc.syscall(446, ruleset, 0) != 0:
             raise OSError(ctypes.get_errno(), "landlock restrict")
     finally:
@@ -573,6 +623,20 @@ def _landlock_path(
             raise OSError(ctypes.get_errno(), f"landlock path {path}")
     finally:
         os.close(fd)
+
+
+def _verify_netns(host_netns: int) -> None:
+    """Refuse unless this process sits in a fresh network namespace.
+
+    The namespace must differ from the launching host's (a container's, when
+    the run is inside one) and hold no interface other than its own loopback.
+    """
+    if os.stat("/proc/self/ns/net").st_ino == host_netns:
+        raise OSError("netns: the host network namespace is shared")
+    with open("/proc/net/dev", encoding="ascii") as handle:
+        names = {line.split(":", 1)[0].strip() for line in handle.readlines()[2:]}
+    if names - {"lo"}:
+        raise OSError("netns: an interface other than loopback is present")
 
 
 def _live_tasks_of_user() -> int:
@@ -611,11 +675,10 @@ def _install_rlimits(config: Mapping[str, Any]) -> None:
 
 def _apply_layers(config: Mapping[str, Any]) -> None:
     steps: list[Callable[[], None]] = [
+        lambda: _verify_netns(int(config["host_netns"])),
         lambda: _install_rlimits(config),
         _install_no_new_privs,
-        lambda: _install_landlock(
-            config["runtime_paths"], config["workdir"], config["door_port"]
-        ),
+        lambda: _install_landlock(config["runtime_paths"], config["workdir"]),
         lambda: _install_seccomp(os.getpid()),
     ]
     for index, step in enumerate(steps):
@@ -640,8 +703,9 @@ def _child_main() -> None:
 
 
 __all__ = [
+    "DOOR_SOCKET_ENV",
+    "DOOR_SOCKET_PATH",
     "LAYERS",
-    "DoorEndpoint",
     "ProgramSandbox",
     "SandboxEnding",
     "SandboxLimits",

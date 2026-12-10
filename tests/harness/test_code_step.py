@@ -22,7 +22,7 @@ def _sandbox(work_root: Path) -> ProgramSandbox:
     return ProgramSandbox(
         _LIMITS,
         runtime_paths=python_runtime_paths(),
-        door=None,
+        door_socket=None,
         env={},
         work_root=work_root,
     )
