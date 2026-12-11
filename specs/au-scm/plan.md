@@ -137,7 +137,7 @@ the answer: it retries a stale base once and returns a round-trip refusal to the
 
 ### Consumer rows for medulla decisions (2026-10-30)
 
-Rows MERISTEM-SCM-R003 to MERISTEM-SCM-R007 file the in-run harness obligations of the medulla decision engine. The rows cover in-run coding over changesets. Each rollup row names one medulla row. Each child row names the meristem file, the planned test and the received decision. The harness decides nothing in these rows. Any threshold is a received value with a fallback default. Medulla issue 1029 tracks the source decisions.
+Rows MERISTEM-SCM-R003 to MERISTEM-SCM-R007 file the in-run harness obligations of the medulla decision engine. The rows cover in-run coding over changesets. Each rollup row names one medulla row. Each child row names the meristem file, the test and the received decision. The harness decides nothing in these rows. Any threshold is a received value with a fallback default. Medulla issue 1029 tracks the source decisions.
 
 ### Task run
 
@@ -145,7 +145,17 @@ Rows MERISTEM-SCM-R003 to MERISTEM-SCM-R007 file the in-run harness obligations 
 
 ### Delivery assignment run
 
-Arbora starts one assignment per delivery and delivers its inputs (`MERISTEM-SCM-R012.2`). The run enters through `execute_graph` and calls `run_delivery_assignment`. Inputs apply only between model turns through the active-child input port. A CI or review input runs one more `run_changeset_cycle` on the same proposal (`MERISTEM-SCM-R012.3`). Before a push the run asks for the arming verdict and applies a `disarm`. Review findings take one disposition each (`MERISTEM-SCM-R012.4`). Each turn ends with one report in one of six states (`MERISTEM-SCM-R012.5`). A recovery note makes the run read the proposal before any outside effect (`MERISTEM-SCM-R012.6`). A received limit bounds background work after a turn (`MERISTEM-SCM-R012.7`). The harness never picks work, arms, merges or edits a spec.
+Arbora starts one assignment per delivery and delivers its inputs (`MERISTEM-SCM-R012.2`). The run enters through `execute_graph` and hands control to the host, which composes the `delivery_run.py` functions. Inputs apply only between model turns through the active-child input port. A CI or review input runs one more `run_changeset_cycle` on the same proposal (`MERISTEM-SCM-R012.3`). Before a push the run asks for the arming verdict and applies a `disarm`. Review findings take one disposition each (`MERISTEM-SCM-R012.4`). Each turn ends with one report in one of six states (`MERISTEM-SCM-R012.5`). A recovery note makes the run read the proposal before any outside effect (`MERISTEM-SCM-R012.6`). A received limit bounds background work after a turn (`MERISTEM-SCM-R012.7`). The harness never picks work, arms, merges or edits a spec.
+
+### Design answers
+
+- **Owner:** `meristem/harness/changeset_loop.py` owns the cycle; `meristem/harness/coding_toolset.py` owns the caller; the host owns the submitter, the gate runner and the engine decision port.
+- **Cohesion:** each harness module serves one consumer step and returns a value or a closed refusal; none stores state across runs.
+- **Dependency direction:** the toolset depends on the step modules, which depend on `meristem/host_ports.py`; nothing in `host_ports.py` imports a step module.
+- **Interface depth:** each step is one async function that takes received values and host ports and returns one result.
+- **Special cases:** a rollup parent and a retired row carry no behavior; a missing host port refuses and no local decision replaces it.
+- **State:** the loop stores nothing; the disposable workspace lives for one run and the toolset stops it on close.
+- **Environment:** no variable is read; the host passes every limit and revision as a received value.
 
 ## Phase 2: Task approach
 
@@ -161,7 +171,7 @@ Focused tests: `uv run --frozen python -m pytest tests/harness/test_changeset_lo
 
 ## Production caller chain
 
-Arbora run start (`ARBORA-OPS-R896.3`) calls `execute_graph` (`meristem/graph/runner.py:96`). That calls `build_agent` (`meristem/graph/executor.py:70`). That appends `CodingToolset`, whose `run_task` calls `run_task_run` and then `run_changeset_cycle`. Arbora registers `ChangesetSubmitter` at startup. The provider maps `submit` to `source.commit` and `source.land`. A delivery assignment start calls `execute_graph`, then `run_delivery_assignment`, then `run_changeset_cycle`. No obsolete path exists to delete.
+Arbora run start (`ARBORA-OPS-R896.3`) calls `execute_graph` (`meristem/graph/runner.py:96`). That calls `build_agent` (`meristem/graph/executor.py:70`). That appends `CodingToolset`, whose `run_task` calls `run_task_run` and then `run_changeset_cycle`. Arbora registers `ChangesetSubmitter` at startup. The provider maps `submit` to `source.commit` and `source.land`. A delivery assignment start calls `execute_graph`, then the host calls `revise_proposal`, which calls `run_changeset_cycle`. No obsolete path exists to delete.
 
 ## Cross-repo seams
 
