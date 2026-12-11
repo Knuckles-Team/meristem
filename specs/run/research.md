@@ -1,0 +1,78 @@
+# MERISTEM-RUN — Research
+
+## Grounding
+
+- Entry: `meristem/graph/executor.py:259` (`iterate_run`) runs one agent run from a received plan.
+- Executor class: `meristem/graph/executor.py:870` (`AgentRunExecutor`) is the host-facing run entry.
+- Graph entry: `meristem/graph/runner.py:103` (`execute_graph`) wraps the run for arbora.
+- Fallback plan: `meristem/graph/state.py:743` (`default_run_plan`) builds a plan without a host decision port.
+- Media: `meristem/graph/media.py:97` (`reserve_images`) reserves the image token cost before the first model request.
+- Attachments: `meristem/graph/executor.py:222` (`_attachment_input`) enforces the received input grant.
+- Workspace: `meristem/runtime/workspace.py:130` (`DevWorkspace`) holds `apply_projection` for the projection rows.
+- Workflows: `meristem/harness/plan.py:377` (`resolve_workflows`) reads the received workflow registry.
+- Replay: `meristem/harness/replay_intake.py:29` (`admit_replay_events`) admits replayed events.
+- Retrieval: `meristem/harness/retrieval_step.py:76` (`run_retrieval_round`) and `:112` (`read_discover_verdict`) apply the retrieval verdicts.
+- Host seams: `contracts/arbora.md:1`, `contracts/medulla.md:1`, `contracts/scion-sdk.md:1` and `contracts/repository-manager.md:1` hold the shapes the run consumes.
+- Retired ID aliases: `.config/spec-aliases.toml:5` maps the former `MERISTEM-BOUNDARY-` and `AU-BOUNDARY-` rows onto `MERISTEM-RUN-` rows.
+- Store: none; `meristem/graph/state.py:743` reads only the request and the bundle configuration.
+
+## Assumptions
+
+- A-1: The host binds every port the run needs and the run reads them through `HostPorts`. Status: resolved-by-fact `meristem/host_ports.py:719`. Decision: the run builds no port of its own.
+- A-2: Lowercase refusal strings and exception classes are the run refusals. Status: decided D-1. Decision: rows name them in the Outcome and use `Refuses: none.` unless an upper-snake code exists.
+- A-3: Several rows state "no caller exists yet" for code that now exists. Status: decided D-2. Decision: the code is the truth and the author report lists each row.
+- A-4: The retired boundary row IDs stay resolvable through the alias file. Status: resolved-by-fact `.config/spec-aliases.toml:5`. Decision: no row is re-created under a retired ID.
+
+## Gap sweep
+
+- crud: MERISTEM-RUN-R001.1
+- consumers: MERISTEM-RUN-R007
+- config: MERISTEM-RUN-R001.2
+- docs: n/a: the rows, the plan and the contracts are the documentation
+- observability: MERISTEM-RUN-R001.10
+- security-privacy: MERISTEM-RUN-R002
+- performance: MERISTEM-RUN-R001.12
+- deploy: n/a: the run loop ships inside the meristem package with no separate unit
+- non-goals: n/a: this spec holds no store, planner, router, retriever or policy
+
+## Contradictions
+
+- same-repo: C-1
+- cross-repo-index: C-2
+- constitution: none found against R-I; the loop applies received plans and limits
+- ecosystem-boundaries: none found; meristem owns the in-run harness only
+- C-1: `MERISTEM-RUN-R010` and `MERISTEM-RUN-R011` said no retrieval round reference exists under `meristem/`, yet `meristem/harness/retrieval_step.py:76` implements it. Resolution: decided D-2.
+- C-2: `ARBORA-RELEASE-R003.4.7` was cited by a row and is not in the index or the arbora spec. Resolution: decided D-3.
+- C-3: `MERISTEM-RUN-R004.1`, `MERISTEM-RUN-R005.1` and `MERISTEM-RUN-R010` require calls from `iterate_run` or `resolve_plan`, but no module under `meristem/graph/` calls `apply_projection` or `resolve_workflows`, and no loop applies a retrieval stop. Resolution: decided D-4.
+- C-4: `MERISTEM-RUN-R001.13.2` names `TEXT_ONLY_VIOLATION`, which no code raises, and limits that differ from `AnonymousTextPolicy`. Resolution: decided D-5.
+
+## Decisions
+
+- D-1: Lowercase codes appear in the Outcome and the failure-mode cells. The gate takes only upper-snake codes in `Refuses:`.
+- D-2: The code is the truth. Row text keeps its meaning, and the stale names and line numbers go to the owner in the author report.
+- D-3: The missing arbora row stays cited. The arbora owner adds it to the index.
+
+- D-3 (revised): The row now cites `ARBORA-RELEASE-R003.4.9`, the row that binds the governed caller.
+- D-4: The rows keep their requirement. The wiring from the run loop stays required, and the rows state the current caller.
+- D-5: The row keeps `TEXT_ONLY_VIOLATION` as required behaviour. The limits follow the arbora policy code.
+
+## Alternatives
+
+- Re-creating the retired boundary rows. Rejected: the alias file already maps them to `MERISTEM-RUN-` rows.
+- Upper-casing the lowercase refusals. Rejected: it would invent codes the code never raises.
+- Moving the host seams into this spec. Rejected: arbora, medulla and the SDK own them and the contracts name both sides.
+
+## Review
+
+- Author: spec-readiness author agent MER-A
+- Reviewer: spec-readiness reviewer agent REV-MER
+- Hand-checked rows: MERISTEM-RUN-R001.1, MERISTEM-RUN-R001.2, MERISTEM-RUN-R001.4.2, MERISTEM-RUN-R001.6.3, MERISTEM-RUN-R001.13.2, MERISTEM-RUN-R002.4, MERISTEM-RUN-R003.1, MERISTEM-RUN-R004.1, MERISTEM-RUN-R005.1, MERISTEM-RUN-R006.1, MERISTEM-RUN-R007, MERISTEM-RUN-R008, MERISTEM-RUN-R009, MERISTEM-RUN-R010, MERISTEM-RUN-R011, MERISTEM-RUN-R018.2, MERISTEM-RUN-R018.4, MERISTEM-RUN-R019
+- Hand-checked (R-8 resume): MERISTEM-RUN-R001.3, R001.4, R001.4.1, R001.4.3, R001.4.4, R001.4.5, R001.5, R001.5.1, R001.5.2, R001.6, R001.6.1, R001.6.2, R001.6.4, R001.6.5, R001.6.6, R001.6.7, R001.7, R001.8, R001.9, R001.9.1, R001.9.2, R001.9.2.1, R001.9.2.2, R001.10, R001.11, R001.12, R001.13, R001.13.1, R001.14, R001.15, R001.16, R001.17, R001.17.1 to R001.17.5, R002, R002.1, R002.2, R002.3, R002.5, R002.6, R012, R013, R014, R015, R016, R017, R018, R018.1, R018.3, R018.5, R018.6, R018.7
+- R-1: R010 and R011 said no retrieval code exists; `meristem/harness/retrieval_step.py` implements both. Closed by: MERISTEM-RUN-R010
+- R-2: R004.1, R005.1 and R006.1 said no caller or file exists; the code exists, but R004.1 and R005.1 have no run-loop caller. Closed by: decided D-4
+- R-3: R003.1 omitted the refusal `STUDY_CONTENT_UNAVAILABLE`. Closed by: MERISTEM-RUN-R003.1
+- R-4: Line cites across the rows were stale, and `read_run_history` lives in `conversation_history.py`. Closed by: MERISTEM-RUN-R001.9.2.1
+- R-5: R009, R001.4.2 and R002.4 named absent or planned files and tests that exist or differ. Closed by: MERISTEM-RUN-R009
+- R-6: R001.13.2 limits and the code `TEXT_ONLY_VIOLATION` disagree with arbora code. Closed by: decided D-5
+- R-7: `ARBORA-RELEASE-R003.4.7` is missing; repointed to R003.4.9. Closed by: decided D-3
+- R-8: Resumed the hand-check of the remaining rows (R001.3 to R001.17 with children, the R002 children, R007 and R012 to R018 with children): every local file:line cite was compared against the code line. Twelve stale cites are fixed: `PlanItem` to `meristem/host_ports.py:105`, `validate_dependency_plan` to `meristem/graph/dependency.py:795`, `HostPorts.caller` to `meristem/host_ports.py:699`, the `iterate_run` call site to `meristem/graph/runner.py:94`, `RunCheckpointPort` to `meristem/host_ports.py:662`, `RunPlan.initial_usage` to `meristem/graph/state.py:505`, `GraphState.metrics` to `meristem/graph/state.py:530`, the `TextOnlyModel` wrap to `meristem/graph/executor.py:143`, the `check_render_receipt` call to `meristem/graph/executor.py:611`, `_attachment_descriptor` to `meristem/graph/checkpoint.py:110`, `RunTask` to `meristem/graph/state.py:443` and `_execute_dependency_plan` to `meristem/graph/dependency.py:918`. The `main`/`check` cites of R012 and R013 were verified and are correct. The seven `arbora/` cites are cross-repository and stay with the arbora owner. Closed by: MERISTEM-RUN-R001

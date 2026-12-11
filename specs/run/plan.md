@@ -534,7 +534,7 @@ A received `DependencyPlan` may hold tool steps beside prompt steps. Today the h
 
 Call path: `execute_graph`, then `_execute_dependency_plan` (`meristem/graph/dependency.py:99`). For each ready task, a prompt step runs the model as before. A tool step runs the pure resolver, then the host-bound `ToolCaller`, then records the step.
 
-The engine decides the call and the binding form (`medulla-decision-engine R134.111.8`). Arbora admits the run and supplies the governed caller (`arbora-release R003.4.7`). AU holds no tool client, no authority rule and no store. It resolves, calls the port and reports.
+The engine decides the call and the binding form (`medulla-decision-engine R134.111.8`). Arbora admits the run and supplies the governed caller (`arbora-release R003.4.9`). AU holds no tool client, no authority rule and no store. It resolves, calls the port and reports.
 
 A missing path is known only at run time. It is a typed step failure and never a model retry. A failed step leaves its dependents unstarted under the drain rules of `MERISTEM-RUN-R001.7`.
 
