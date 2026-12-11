@@ -65,7 +65,7 @@
 ## Review
 
 - Author: spec-readiness author agent MER-A
-- Reviewer: spec-readiness reviewer agent REV-MER
+- Reviewer: independent review lane (spec-review), 2026-12-11
 - Hand-checked rows: MERISTEM-RUN-R001.1, MERISTEM-RUN-R001.2, MERISTEM-RUN-R001.4.2, MERISTEM-RUN-R001.6.3, MERISTEM-RUN-R001.13.2, MERISTEM-RUN-R002.4, MERISTEM-RUN-R003.1, MERISTEM-RUN-R004.1, MERISTEM-RUN-R005.1, MERISTEM-RUN-R006.1, MERISTEM-RUN-R007, MERISTEM-RUN-R008, MERISTEM-RUN-R009, MERISTEM-RUN-R010, MERISTEM-RUN-R011, MERISTEM-RUN-R018.2, MERISTEM-RUN-R018.4, MERISTEM-RUN-R019
 - Hand-checked (R-8 resume): MERISTEM-RUN-R001.3, R001.4, R001.4.1, R001.4.3, R001.4.4, R001.4.5, R001.5, R001.5.1, R001.5.2, R001.6, R001.6.1, R001.6.2, R001.6.4, R001.6.5, R001.6.6, R001.6.7, R001.7, R001.8, R001.9, R001.9.1, R001.9.2, R001.9.2.1, R001.9.2.2, R001.10, R001.11, R001.12, R001.13, R001.13.1, R001.14, R001.15, R001.16, R001.17, R001.17.1 to R001.17.5, R002, R002.1, R002.2, R002.3, R002.5, R002.6, R012, R013, R014, R015, R016, R017, R018, R018.1, R018.3, R018.5, R018.6, R018.7
 - R-1: R010 and R011 said no retrieval code exists; `meristem/harness/retrieval_step.py` implements both. Closed by: MERISTEM-RUN-R010
@@ -76,3 +76,6 @@
 - R-6: R001.13.2 limits and the code `TEXT_ONLY_VIOLATION` disagree with arbora code. Closed by: decided D-5
 - R-7: `ARBORA-RELEASE-R003.4.7` is missing; repointed to R003.4.9. Closed by: decided D-3
 - R-8: Resumed the hand-check of the remaining rows (R001.3 to R001.17 with children, the R002 children, R007 and R012 to R018 with children): every local file:line cite was compared against the code line. Twelve stale cites are fixed: `PlanItem` to `meristem/host_ports.py:105`, `validate_dependency_plan` to `meristem/graph/dependency.py:795`, `HostPorts.caller` to `meristem/host_ports.py:699`, the `iterate_run` call site to `meristem/graph/runner.py:94`, `RunCheckpointPort` to `meristem/host_ports.py:662`, `RunPlan.initial_usage` to `meristem/graph/state.py:505`, `GraphState.metrics` to `meristem/graph/state.py:530`, the `TextOnlyModel` wrap to `meristem/graph/executor.py:143`, the `check_render_receipt` call to `meristem/graph/executor.py:611`, `_attachment_descriptor` to `meristem/graph/checkpoint.py:110`, `RunTask` to `meristem/graph/state.py:443` and `_execute_dependency_plan` to `meristem/graph/dependency.py:918`. The `main`/`check` cites of R012 and R013 were verified and are correct. The seven `arbora/` cites are cross-repository and stay with the arbora owner. Closed by: MERISTEM-RUN-R001
+
+- Independent review (independent review lane (spec-review), 2026-12-11): mechanically verified all 78 rows against the code at the branch tip — every cited `file:line`, `file::symbol` and bound-test path resolves and each computed delivery_state is plausible — and deep-checked 6 of them semantically (Trigger/Outcome/Refuses vs implementation; bound tests assert the outcome, not just imports).
+- No untrue row found: the semantic deep-check and the mechanical pass over every row agree with the code; the readiness lane's closures stand.

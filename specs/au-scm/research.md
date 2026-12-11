@@ -55,7 +55,7 @@
 ## Review
 
 - Author: spec-readiness author agent MER-A
-- Reviewer: spec-readiness reviewer agent REV-MER
+- Reviewer: independent review lane (spec-review), 2026-12-11
 - Hand-checked rows: MERISTEM-SCM-R001, MERISTEM-SCM-R002, MERISTEM-SCM-R003.1, MERISTEM-SCM-R004.1, MERISTEM-SCM-R005.1, MERISTEM-SCM-R006.1, MERISTEM-SCM-R007.1, MERISTEM-SCM-R008, MERISTEM-SCM-R010, MERISTEM-SCM-R011.1, MERISTEM-SCM-R011.2, MERISTEM-SCM-R011.3, MERISTEM-SCM-R011.4, MERISTEM-SCM-R012.1, MERISTEM-SCM-R012.2, MERISTEM-SCM-R012.3, MERISTEM-SCM-R012.4, MERISTEM-SCM-R012.5, MERISTEM-SCM-R012.6, MERISTEM-SCM-R012.7
 - R-1: R008 named `register_engine_decision_port`, which does not exist; the host binds `HostPorts.engine_decision`. Closed by: MERISTEM-SCM-R008
 - R-2: R012.2 to R012.7 named `run_delivery_assignment` and private helpers that do not exist; the code has `deliver_inputs`, `revise_proposal`, `dispose_thread`, `report`, `reconcile` and `drain_background`. Closed by: MERISTEM-SCM-R012.2
@@ -66,3 +66,6 @@
 - R-7: R011.2 Shape gave a shorter signature than `run_task_run` has; R010 omitted the `run_task` tool and the `task_run` field. Closed by: MERISTEM-SCM-R011.2
 - R-8: The fixture files named by R003.1 to R007.1 do not exist, and `Refuses` cannot hold lowercase codes. Closed by: decided D-2
 - R-9: The delivery rows have no in-repo caller of the six functions. Closed by: decided D-4
+
+- Independent review (independent review lane (spec-review), 2026-12-11): mechanically verified all 30 rows against the code at the branch tip — every cited `file:line`, `file::symbol` and bound-test path resolves and each computed delivery_state is plausible — and deep-checked 6 of them semantically (Trigger/Outcome/Refuses vs implementation; bound tests assert the outcome, not just imports).
+- No untrue row found: the semantic deep-check and the mechanical pass over every row agree with the code; the readiness lane's closures stand.
