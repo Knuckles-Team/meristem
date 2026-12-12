@@ -80,3 +80,18 @@
 | `MERISTEM-RUN-R018.6` | Control step trace events. | Test: `tests/test_dependency_control.py::test_events_cite_verdicts_waits_and_skips` (L2). |
 | `MERISTEM-RUN-R018.7` | Hot-path proof: control steps in the real run loop. | Test: `tests/test_dependency_control.py::test_process_plan_branches_waits_and_joins` (L3). |
 | `MERISTEM-RUN-R019` | A named plan is applied from the host's decision; without a provider it refuses. | `tests/test_named_run_plan.py::test_a_named_plan_is_the_hosts_decision` proves the provider's plan is applied for a named request, a named request without a provider refuses `RunPlanUnavailable`, and an unnamed request gets the fallback plan. |
+
+## Row test entries
+
+- `MERISTEM-RUN-R020.1`: `tests/formal/test_run_loop_state_machine.py::test_every_event_follows_a_declared_transition` (planned): the theorem checks against the current model content; a planted undeclared transition is rejected with FORMAL_CHECK_FAILED.
+- `MERISTEM-RUN-R020.2`: `tests/formal/test_deterministic_replay.py::test_replay_equals_the_original_trace` (planned): the theorem checks against the current model content; a planted trace divergence is rejected with FORMAL_CHECK_FAILED.
+- `MERISTEM-RUN-R020.3`: `tests/formal/test_fan_out_budget.py::test_fan_out_never_exceeds_the_received_budget` (planned): the theorem checks against the current model content; a planted over-budget fan-out is rejected with FORMAL_CHECK_FAILED.
+
+
+## Failure modes
+
+| Row | Invalid input | Missing dependency | Concurrency or race | Partial failure | Retry and idempotency | Timeout or limit | Authz boundary | Upgrade, migration, rollback |
+|---|---|---|---|---|---|---|---|---|
+| `MERISTEM-RUN-R020.1` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the rows it proves own their inputs | n/a: the model proves the property over the event order | n/a: a failed theorem fails the run; nothing partial lands | n/a: the check is deterministic over the model content | n/a: the check budget is set by the engine's formal-verification family | n/a: a CI and test surface with no tenant scope | MERISTEM-RUN-R020.1 (a behaviour change stales the verdict through the content-hash binding) |
+| `MERISTEM-RUN-R020.2` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the rows it proves own their inputs | n/a: the replay is a deterministic function of the plan and the input | n/a: a failed theorem fails the run; nothing partial lands | n/a: the replay is the determinism subject itself | n/a: the check budget is set by the engine's formal-verification family | n/a: a CI and test surface with no tenant scope | MERISTEM-RUN-R020.2 (a behaviour change stales the verdict through the content-hash binding) |
+| `MERISTEM-RUN-R020.3` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the rows it proves own their inputs | n/a: the model proves the property over the child-run order | n/a: a failed theorem fails the run; nothing partial lands | n/a: the check is deterministic over the model content | n/a: the check budget is set by the engine's formal-verification family | n/a: a CI and test surface with no tenant scope | MERISTEM-RUN-R020.3 (a behaviour change stales the verdict through the content-hash binding) |

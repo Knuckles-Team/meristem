@@ -78,3 +78,6 @@
 - [ ] T076 [US1] MERISTEM-RUN-R018.6 Control step trace events.
 - [ ] T077 [US1] MERISTEM-RUN-R018.7 Hot-path proof: control steps in the real run loop.
 - [ ] T078 [US1] MERISTEM-RUN-R019 A named run plan is the host's decision: remove the local plan floor and refuse a named plan without a provider.
+- [ ] T079 [US1] MERISTEM-RUN-R020.1 model the run loop in the planned model file, prove `rl/run_loop_is_an_explicit_state_machine` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_run_loop_state_machine.py::test_every_event_follows_a_declared_transition` (planned).
+- [ ] T080 [US1] MERISTEM-RUN-R020.2 model the run loop in the planned model file, prove `rl/deterministic_replay` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_deterministic_replay.py::test_replay_equals_the_original_trace` (planned).
+- [ ] T081 [US1] MERISTEM-RUN-R020.3 model the run loop in the planned model file, prove `rl/fan_out_stays_within_budget` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_fan_out_budget.py::test_fan_out_never_exceeds_the_received_budget` (planned).
