@@ -36,6 +36,7 @@ def test_owner_guard_accepts_registered_harness(checkout: Path) -> None:
     assert check(checkout) == []
 
 
+@pytest.mark.spec("MERISTEM-RUN-R001")
 @pytest.mark.spec("MERISTEM-RUN-R012")
 @pytest.mark.parametrize(
     ("path", "owner"),
