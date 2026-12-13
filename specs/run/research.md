@@ -79,3 +79,78 @@
 
 - Independent review (independent review lane (spec-review), 2026-12-11): mechanically verified all 78 rows against the code at the branch tip — every cited `file:line`, `file::symbol` and bound-test path resolves and each computed delivery_state is plausible — and deep-checked 6 of them semantically (Trigger/Outcome/Refuses vs implementation; bound tests assert the outcome, not just imports).
 - No untrue row found: the semantic deep-check and the mechanical pass over every row agree with the code; the readiness lane's closures stand.
+
+## In-run evaluation harness (R021)
+
+The owner direction of 2026-12-13 gives meristem the in-run half of the agent-eval system: the
+harness that runs eval cases from a frozen dataset through the real run loop. Recorded-trajectory
+replay (R021.1), fault-injected tool calls (R021.2), multi-turn and memory drivers (R021.3),
+adversarial injection (R021.4) and sandbox execution grading (R021.5) all live inside `iterate_run`
+with fixture models and mode ports bound through `HostPorts`; the wiring is R021.6 and the hot-path
+proof R021.7. The harness applies and never decides: dataset content, legality, scoring mode, fault
+scripts and expectations are received values, verdicts come from the engine's oracles and facts
+leave as events. The three public guides below drove the design (checks on final response AND
+intermediate actions, deterministic grading, datasets from production traces, the same cases before
+and after a change).
+
+Sources:
+- https://developers.openai.com/api/docs/guides/evaluation-best-practices
+- https://developers.openai.com/api/docs/guides/agent-evals
+- https://developers.openai.com/blog/eval-skills
+
+### Grounding
+
+- Entry point: `iterate_run` (`meristem/graph/executor.py:259`) under eval metadata; the mode
+  modules land beside `meristem/harness/adversarial_verifier.py`.
+- Existing code: `HostPorts` and its `tool_caller` port (`meristem/host_ports.py:682`),
+  `RunCheckpoint` save/restore (`meristem/graph/checkpoint.py:222`), `trim_history`
+  (`meristem/harness/conversation_history.py:221`), `RunPlan` (`meristem/graph/state.py:472`),
+  the program sandbox (`meristem/runtime/program_sandbox.py`).
+- Existing rows: R001.1 (the run request and plan), R001.6/R001.6.1 (the tool step and its caller
+  port), R020.2 (deterministic replay), R017.x (media drop events, the pattern the drift share
+  reuses).
+- Cross-repo seams (in `contracts/eval-harness.md`): the engine's dataset facts
+  (MEDULLA-DECISION-ENGINE-R904 family), the engine's trajectory oracle
+  (MEDULLA-LEAN-JUSTIFICATION-R008) and the SDK's fault-injecting transport
+  (SCION-CENTRALIZED-CAPABILITIES-R061.1).
+
+### Assumptions
+
+- A-1: the eval suite runs case by case on one `iterate_run` entry; the host drives the suite and
+  meristem holds no scheduler. Status: open.
+- A-2: fixture models are the recorded-plan fixtures of the existing tests; no new model stub
+  framework. Status: open.
+- A-3: the engine assembles the suite report from the emitted events; meristem stores nothing.
+  Status: open.
+
+### Gap sweep
+
+- crud: R021.6 (one eval branch of the run entry; no new store, no report state)
+- consumers: the arbora served eval operations drive the suite and read the emitted events
+- config: no new knob; each case's received bounds apply (R021.1)
+- docs: the seam contract `specs/run/contracts/eval-harness.md`
+- observability: the grade events carry digests and verdict codes only
+- security-privacy: injected content stays inside the run; grade events hold no prompt text
+- performance: n/a: the suite is offline eval; every case inherits the run's budgets
+- deploy: n/a: library code only
+- non-goals: n/a: meristem decides nothing, stores no facts and runs no judge
+
+### Contradictions
+
+- same-repo: none found for R021; the replay path reuses `RunCheckpoint` determinism (R020.2) and
+  the existing tool-caller port instead of a second runner.
+- cross-repo-index: none found; the contract names one provider per capability.
+- constitution: none found; meristem stays the applier of received decisions.
+- ecosystem-boundaries: none found; facts stay in medulla, transports in the SDK, the harness here.
+
+### Alternatives
+
+- Grading inside the harness with local rules. Rejected: the addendum routes legality to the
+  engine's formal oracles; a local grader is a second judge the harness would have to maintain.
+- A separate eval runner beside `iterate_run`. Rejected: the eval must exercise the real run loop;
+  a second runner would test the test.
+
+### Review
+
+- Author: the eval-specs lane
+- Reviewer: pending
