@@ -79,3 +79,55 @@
 
 - Independent review (independent review lane (spec-review), 2026-12-11): mechanically verified all 78 rows against the code at the branch tip — every cited `file:line`, `file::symbol` and bound-test path resolves and each computed delivery_state is plausible — and deep-checked 6 of them semantically (Trigger/Outcome/Refuses vs implementation; bound tests assert the outcome, not just imports).
 - No untrue row found: the semantic deep-check and the mechanical pass over every row agree with the code; the readiness lane's closures stand.
+
+## Computer-use plan-act loop (R022)
+
+### Sources
+
+- The reference behaviour is the MIT-licensed open-source macOS app freefall: https://github.com/walidboulanouar/freefall — its README, docs and timing sources were read in full; this section cites it here only, and no row names it. The rows take from it: the planner writes one command per line and each line executes as it completes, acting before speech ends, change-gated frames with per-frame digests, the six timing clocks (observation, transport, inference, dispatch, app response, feedback) with replay and bench, and the pause on user input and the escape double-tap hard stop.
+- The reference's published measurements (single runs, from its docs): the dispatch clock (line complete to OS event posted) at 1.1 to 2.4 ms median; the pointer lane at about 0.95 s per step on a laptop-class ARM host and about 0.13 s per step on a desktop GPU-class target; five typed judgments at 736 ms versus 2,619 ms for first text. Its roadmap says full benchmarks are unpublished, so every budget in R022 is a proposal, not a measurement of this ecosystem (A-1).
+- The owner requirement (lane task, 2026-12-14): near real time is hard — capture, the loop and injection run on the user's machine in the host client's process with the systems-manager connector; no server hop per action; streaming execution acts on each completed command line while the model is still writing and acts before speech ends; the six clocks are recorded per action and the bench proves every budget.
+
+### Grounding
+
+- Entry: `iterate_run` at meristem/graph/executor.py:259; the run event emission at meristem/graph/executor.py:218.
+- Ports: `HostPorts` at meristem/host_ports.py:682 — the planner model provider (`models`, :709), the run event sink (`events`, :710), the engine decision port (`engine_decision`, :719) and the tool caller (`caller`, :699); the plan shape is `RunPlan` at meristem/graph/state.py:472.
+- Existing rows: MERISTEM-RUN-R001.1 (the run entry the mode rides), MERISTEM-RUN-R020.2 (the replay determinism the session replay extends).
+- Cross-repo seams (named on both sides): the systems-manager local-control connector serves the capture and injection planes in the host process (its research.md names MERISTEM-RUN-R022.1 as the loop caller), the axil desktop client hosts this loop in its process (its R024.1 bundles the connector), the arbora door serves admission and the confirmation round trip, and the medulla decision engine answers the bounded typed decisions (step-done, plan-stale) through the engine decision port; those sibling rows are filed on this lane's branches.
+
+### Assumptions
+
+- A-1: The four budgets (capture-to-submit p95 120 ms, dispatch p95 25 ms, pause p95 100 ms, hard stop p95 250 ms) are proposals derived from the reference's published measurements, pending owner review. Status: decided D-1. Decision: file them as bench thresholds now; the owner may adjust by row edit; the bench fails the gate above the filed number.
+- A-2: This bench measures the budgets end to end through the loop in-process; the plane-side and host-process-side segments carry their own bench rows in the sibling repos, and the numbers agree across the three. Status: decided D-2. Decision: one number per budget in all three repos, each bench owning its segment.
+- A-3: The six clock names follow the reference's clock vocabulary. Status: resolved-by-fact `src/freefall/clock.py:1` (the reference repo's own file). Decision: keep the six names as the loop's vocabulary; a seventh clock would need a row edit.
+- A-4: The plan-stale and step-done answers are the engine's bounded typed decisions; the loop applies them and holds no decision logic. Status: decided D-3. Decision: the loop reads the engine decision port only; a local staleness rule inside the loop is rejected as a second judge.
+
+### Gap sweep
+
+- crud: n/a: the loop stores nothing; the engine stores the clock facts.
+- consumers: MERISTEM-RUN-R022.7 (the bench reads the emitted events); the host client reads the companion state through its own rows.
+- config: no new knob; the budgets live in the bench and the modes arrive with the run request.
+- docs: the quickstart of this family names the proof commands.
+- observability: MERISTEM-RUN-R022.5 (the six clocks as trace events).
+- security-privacy: n/a: the loop sees digests and command lines, never frame pixels or transcript text beyond the run input.
+- performance: MERISTEM-RUN-R022.7 (the four filed bounds).
+- deploy: n/a: library code inside the host client's process.
+- non-goals: n/a: the loop decides nothing, stores nothing and serves no door; planning stays with the planner model, decisions with the engine, planes with the connector.
+
+### Contradictions
+
+- same-repo: none found for R022; the streaming dispatch and the replay determinism (MERISTEM-RUN-R020.2) agree because a replay compares recorded events and dispatches nothing.
+- cross-repo-index: none found with pipelines-hook spec-id-index; the sibling rows are named on both sides in the prose and in this section.
+- constitution: none found; the loop applies received plans and received decisions (the run family's existing rules).
+- ecosystem-boundaries: none found; planes in the connector, loop here, decisions in the engine, the door in arbora, the experience in the client.
+
+### Alternatives
+
+- Waiting for the model response to end before dispatching any line. Rejected: the owner requirement is streaming execution — act on each completed line while the model is still writing; a whole-response wait adds the full generation time to every action.
+- A loop-side staleness rule beside the engine's plan-stale decision. Rejected: a second judge would have to be kept in sync with the engine's question kind; the loop applies the decision it receives.
+- Waiting for the utterance to end before acting. Rejected: acting before speech ends is an owner requirement; the no-wait ordering dispatches completed lines while the voice stream is still open.
+
+### Review
+
+- Author: the voice-screen-specs lane
+- Reviewer: independent review lane (spec-review), review before merge

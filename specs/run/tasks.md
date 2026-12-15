@@ -81,3 +81,11 @@
 - [ ] T079 [US1] MERISTEM-RUN-R020.1 model the run loop in the planned model file, prove `rl/run_loop_is_an_explicit_state_machine` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_run_loop_state_machine.py::test_every_event_follows_a_declared_transition` (planned).
 - [ ] T080 [US1] MERISTEM-RUN-R020.2 model the run loop in the planned model file, prove `rl/deterministic_replay` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_deterministic_replay.py::test_replay_equals_the_original_trace` (planned).
 - [ ] T081 [US1] MERISTEM-RUN-R020.3 model the run loop in the planned model file, prove `rl/fan_out_stays_within_budget` under the pinned toolchain, and wire the bound test. Bound test: `tests/formal/test_fan_out_budget.py::test_fan_out_never_exceeds_the_received_budget` (planned).
+- [ ] T090 [US1] MERISTEM-RUN-R022.1 build the line executor: dispatch each completed command line as it completes and discard a partial line at stream end; add PARTIAL_LINE_DISCARDED and COMMAND_SINK_UNAVAILABLE.
+- [ ] T091 [US1] MERISTEM-RUN-R022.2 build the no-wait voice ordering: dispatch completed lines while the utterance still streams.
+- [ ] T092 [US1] MERISTEM-RUN-R022.3 build the re-plan on fresh frames: compare basis digests, hold undispatched lines and request the new plan; add REPLAN_FAILED.
+- [ ] T093 [US1] MERISTEM-RUN-R022.4 build the stale-plan detection: digest divergence and the engine plan-stale answer both trip the latch; add PLAN_STALE.
+- [ ] T094 [US1] MERISTEM-RUN-R022.5 build the six-clock recorder and emit one trace event per action through the run event sink.
+- [ ] T095 [US1] MERISTEM-RUN-R022.6 build the recorded-session replay over the plan, the observation digests and the clock events; add TRACE_UNAVAILABLE.
+- [ ] T096 [US1] MERISTEM-RUN-R022.7 build the budget bench over the four filed bounds and fail the gate above any of them; add BUDGET_EXCEEDED.
+- [ ] T097 [US1] MERISTEM-RUN-R022 wire the rollup: the computer-use mode of iterate_run binds the children through the host ports.
