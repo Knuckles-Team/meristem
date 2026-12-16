@@ -13,6 +13,9 @@ Meristem is distributed, imported and run as `meristem` (repository `Knuckles-Te
 
 *Version: 6.1.3*
 
+**Narrated overview:** [watch the video (about a minute)](https://github.com/Knuckles-Team/meristem/releases/download/video-0.1.0/final.mp4) ·
+[poster frame](https://github.com/Knuckles-Team/meristem/releases/download/video-0.1.0/poster.png)
+
 ## What it contains
 
 | Module | What it does inside one run |

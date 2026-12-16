@@ -1,0 +1,37 @@
+{
+  "topic": "Meristem repository onboarding video",
+  "voice": "af_heart",
+  "speed": 165,
+  "sentences": [
+    {
+      "beat": "hook",
+      "source": "README.md",
+      "text": "Meristem is the in-run agent harness."
+    },
+    {
+      "beat": "what",
+      "source": "README.md",
+      "text": "It supports and guides agent execution through explicit dependency DAGs and received ordered plans."
+    },
+    {
+      "beat": "what",
+      "source": "README.md",
+      "text": "It applies the decisions it is given; it does not store, decide, serve or connect on its own."
+    },
+    {
+      "beat": "connect",
+      "source": "README.md",
+      "text": "Inspired by espalier-trained growth, it provides structure for execution."
+    },
+    {
+      "beat": "start",
+      "source": "README.md",
+      "text": "Start with one install: pip install meristem."
+    },
+    {
+      "beat": "callback",
+      "source": "README.md",
+      "text": "One harness. Ordered plans. Structure, not weights."
+    }
+  ]
+}
