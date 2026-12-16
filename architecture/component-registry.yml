@@ -30,6 +30,7 @@
         "meristem/harness/champion.py",
         "meristem/harness/changeset_loop.py",
         "meristem/harness/task_run.py",
+        "meristem/harness/task_graph.py",
         "meristem/harness/preplan.py",
         "meristem/harness/edit_round.py",
         "meristem/harness/correction_binding.py",

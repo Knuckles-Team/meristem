@@ -337,6 +337,11 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/harness/task_graph.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/harness/harness_config.py",
       "disposition": "keep",
       "owner": "meristem"
