@@ -70,4 +70,5 @@ bootstrap skill, together with the [SDD full lifecycle](https://github.com/Knuck
 - [`MERISTEM-FREEZE`](release-evidence-freeze/spec.md) — exact-revision AU source and release evidence freeze.
 - [`MERISTEM-BASELINE`](baseline-ingestion/spec.md) — baseline ingestion after boot and served ontology content.
 - [`MERISTEM-HARNESS-CYCLE`](harness-cycle/spec.md) — harness evolution cycle: propose, probe, compose, persist, reflect.
+- [MERISTEM-VIDEO — Repo onboarding video](repo-onboarding-video/spec.md)
 - [`MERISTEM-SCM`](au-scm/spec.md) — development loop on changesets for the in-run coding harness.
