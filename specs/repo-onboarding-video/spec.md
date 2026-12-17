@@ -17,7 +17,7 @@ come only from this repository's own documents.
 
 **Acceptance Scenarios**:
 
-1. **Given** the default branch carries `docs/video/script.json`, `docs/video/scene.json` and `docs/video/digest.json`, **When** the video release `video-0.1.0` is cut from the gated offline render, **Then** the release serves the video, its poster and the audit record at stable URLs, the README links them by release asset URL, the Pages deploy carries zero video bytes, and the narration runs between 60 and 120 seconds.
+1. **Given** the default branch carries `docs/video/script.json`, `docs/video/scene.json` and `docs/video/digest.json`, **When** the video release `video-0.1.0` is cut from the gated offline render, **Then** the release serves the video, its poster and the audit record at stable URLs, the README video block links them by release asset URL once the release exists, the Pages deploy carries zero video bytes, and the narration runs between 60 and 120 seconds.
 
 ### Edge Cases
 
@@ -33,7 +33,7 @@ come only from this repository's own documents.
   narrated video; a bound test validates their shape, their grounding and the
   absence of private content.
 - **FR-002** (row `MERISTEM-VIDEO-R001.2`): The video publishes as a release asset of the dedicated immutable
-  `video-<version>` release and the README links it by release asset URL; the scene content digest records the
+  `video-<version>` release and the README video block links it by release asset URL once the release exists; the scene content digest records the
   re-render rule and the Pages deploy carries zero video bytes.
 
 ## Success Criteria

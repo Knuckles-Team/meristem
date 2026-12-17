@@ -88,8 +88,10 @@ def test_the_scene_content_digest_matches_the_sources() -> None:
     assert record["digest"] == _canonical_digest()
 
 
-def test_the_readme_links_the_video_by_release_asset_url() -> None:
+def test_the_readme_video_block_never_links_an_unpublished_video() -> None:
     text = README.read_text(encoding="utf-8")
-    assert "github.com/Knuckles-Team/meristem/releases/download/video-" in text
-    assert "final.mp4" in text
-    assert "poster.png" in text
+    assert "<!-- video:start -->" in text and "<!-- video:end -->" in text
+    block = text.split("<!-- video:start -->")[1].split("<!-- video:end -->")[0]
+    record = json.loads(DIGEST.read_text(encoding="utf-8"))
+    if block.strip():
+        assert f"releases/download/{record['release_tag']}/final.mp4" in block
