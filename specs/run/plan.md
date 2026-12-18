@@ -56,7 +56,7 @@ The run-loop design is in the amendment sections below. The seams to other repos
 - **Dependency direction.** `graph` imports its own siblings (`state`, `budget`, `metrics`) and the ports in `host_ports`; no run module imports `harness`, `rlm` or a later unit. An upward call (decisions, events, probes, publication) goes through a port bound on `RunRequest.ports`.
 - **Interface depth.** The served surface is `execute_graph` and `run` plus the frozen types of `state.py`; the checkpoint exposes `restore` and `save` with one content string; the probe and cycle seams are single ports. Everything else is reached only through those.
 - **Special cases.** None added: a dependency plan runs under the same run machine as a serial run (one task per step); cancellation, budget stops, stop markers and drain errors all end in the same closed terminal set, and the recursive runner level follows the same machine.
-- **State.** Run and task status change only through the two guarded tables; the checkpoint persists `run_status` and `task_states` exactly, restores them without inferring a terminal, and refuses a stored value outside the closed enum with `RUN_STATE_UNKNOWN`.
+- **State.** Run and task status change only through the two guarded tables; the checkpoint persists `run_status` and `task_states` exactly, restores them without inferring a terminal, and refuses a stored value outside the closed enum with `RUN_STATE_UNKNOWN`. Attempt, interrupt and map progress (`MERISTEM-RUN-R023`, `R024`, `R026`) move through their own closed tables beside these two.
 - **Environment.** None: nothing here is deployment-specific; the host binds the ports and registers the packaged ontology pack, and the gates run unchanged in CI.
 
 ### Amendment 2026-10-18: retain the run scaffold after the boundary cut
@@ -713,6 +713,56 @@ Cross-repo rows. ARBORA-A2A-R001.5.2, R001.5.7 and R001.5.8 supply the capabilit
 
 A received dependency plan may hold four control step kinds beside prompt and tool steps. The medulla task-plan model owns them, and the medulla `BranchSelect` and `DecisionTableEval` questions own the verdicts. The harness asks the host `DecisionPort` for each branch verdict and decision result and applies it. It marks not-taken arm tasks `skipped` up to the matching join. An approval step releases its slot and awaits the host `ApprovalWaiter`; arbora binds it to its approval operations. A missing port refuses before any task starts. [contracts/process-control-steps.md](contracts/process-control-steps.md) names the provider and consumer rows. Call path: `iterate_run` → `validate_dependency_plan` → `_execute_dependency_plan` → `_apply_branch`, `_await_approval` or `_apply_decision`.
 
+### Amendment 2026-12-18: durable orchestration (MERISTEM-RUN-R023 to R027, R001.8.1)
+
+Correction of R001.8: the production checkpoint provider is bound. Arbora's
+`arbora/mcp_server/harness_ports.py` registers the `checkpoint_store` factory
+over `EngineHostCheckpoint`, so the sentence that called it unbound on arbora
+main is replaced in the row. The row's obligations are unchanged.
+
+Every value below is received from the plan producer (MEDULLA-DECISION-ENGINE)
+or the host; the harness applies it, holds no store and chooses no threshold.
+
+- **R023 retry.** `retry` is a plan field of a prompt or tool task, included in
+  the plan digest only when present, so no existing digest changes. The attempt
+  count lives in the snapshot (`task_attempts`), written by the in-flight save
+  of each attempt. The delay is a pure function of run id, step id and attempt,
+  so replay reproduces the schedule. The harness never sleeps, so the delay is
+  awaited through a new host wait (`HostPorts.backoff_wait`). Rejected: a retry
+  loop inside the tool caller, because the caller cannot see the checkpoint and
+  would restart its count after a crash.
+- **R024 interrupt.** The node saves a `suspended` checkpoint and returns; the
+  run status `SUSPENDED` is a non-terminal state whose only exit is a resume.
+  The `interrupt_id` binds the suspension to the run, the plan and a suspend
+  count, so a stale resume is told apart from a resume of a run that is not
+  suspended. Rejected: extending the approval waiter with a value, because the
+  waiter holds a live process while it waits, which is what this row removes.
+- **R025 fork.** The port gains list and read-by-revision; the fork rewrites the
+  run identity of the read snapshot and patches only task outputs. Effect
+  receipts are keyed by run id, so a new run id inherits none. Rejected:
+  copying the receipts, because a copied receipt would suppress an effect the
+  fork means to run.
+- **R026 map.** Children are positional and derived from the stored prerequisite
+  output, so resume recomputes them and nothing about the expansion needs a
+  separate record beyond the element count. Rejected: a dynamic planner that
+  adds tasks at run time, because the plan stays a received decision.
+- **R027 effect journal.** The journal is a sibling port `EffectJournalPort`.
+  Rejected: new methods on `RunCheckpointPort`, because the checkpoint port is
+  one bound transaction per run with one fence while effects need a record per
+  key, an optional binding (a run with no effects needs none) and their own
+  refusal codes. The host adapter coalesces `resolve` into the next checkpoint
+  publish, which keeps the cost at one extra engine call per effect.
+- **R001.8.1 delta.** The cost lever is the size of each save, not the timing.
+  Rejected: durability modes that write after a step, in the background or at
+  exit, because the harness already writes an in-flight marker before each
+  effect and a snapshot after it, which is stronger than writing only after a
+  step.
+
+Phase 1 stays true: ownership is `graph` (state, dependency, checkpoint); the
+only seams are `host_ports.py` (`RunCheckpointPort`, `EffectJournalPort`,
+`HostPorts.backoff_wait`); the new machines are closed tables; nothing is
+environment specific.
+
 ## Phase 2: Task approach
 
 One task per row in `tasks.md`; the host-facing rows land before the guards that name their modules.
@@ -723,16 +773,16 @@ No constitution violation.
 
 ## Build contract
 
-The gate scripts and census tests listed in `MERISTEM-RUN-R012` to `MERISTEM-RUN-R016` pass with no baseline file.
+The gate scripts and census tests listed in `MERISTEM-RUN-R012` to `MERISTEM-RUN-R016` pass with no baseline file. The six durability tests (`tests/test_node_retry.py`, `tests/test_interrupt_node.py`, `tests/test_checkpoint_fork.py`, `tests/test_map_task.py`, `tests/test_effect_journal.py`, `tests/test_delta_checkpoint.py`) pass and each writes its receipt under `tests/receipts/` with the number, its unit, the fixture name and the hardware class.
 
 ## Production caller chain
 
-The arbora host (arbora/api/ops/plans.py:485 and the AgentRunExecutor adapter at arbora/agent_runs.py:583, per contracts/arbora.md) calls `meristem.graph.executor.iterate_run`, which resolves the plan, runs the loop and publishes events through the host ports.
+The arbora host (arbora/api/ops/plans.py:485 and the AgentRunExecutor adapter at arbora/agent_runs.py:583, per contracts/arbora.md) calls `meristem.graph.executor.iterate_run`, which resolves the plan, runs the loop and publishes events through the host ports. For the durable rows the same chain goes on: arbora's served `runs.resume` and `runs.fork` operations (`ARBORA-A2A-R030`, `ARBORA-A2A-R029`) call `iterate_run` with `RunRequest.resume` or `RunRequest.fork`, and arbora's checkpoint binding supplies `RunCheckpointPort` and `EffectJournalPort` over the engine methods of `MEDULLA-DURABLE-KERNEL-R028.1.4`, `R028.1.5` and `R820.7`.
 
 ## Cross-repo seams
 
-- `MERISTEM-RUN-R001`: [contracts/arbora.md](contracts/arbora.md)
-- `MERISTEM-RUN-R002`: [contracts/medulla.md](contracts/medulla.md)
+- `MERISTEM-RUN-R001`, `MERISTEM-RUN-R024`, `MERISTEM-RUN-R025`, `MERISTEM-RUN-R027`: [contracts/arbora.md](contracts/arbora.md)
+- `MERISTEM-RUN-R002`, `MERISTEM-RUN-R001.8.1`, `MERISTEM-RUN-R025`, `MERISTEM-RUN-R027`: [contracts/medulla.md](contracts/medulla.md)
 - `MERISTEM-RUN-R016`: [contracts/scion-sdk.md](contracts/scion-sdk.md)
 - `MERISTEM-RUN-R016`: [contracts/repository-manager.md](contracts/repository-manager.md)
 - `MERISTEM-RUN-R018`: [contracts/process-control-steps.md](contracts/process-control-steps.md)

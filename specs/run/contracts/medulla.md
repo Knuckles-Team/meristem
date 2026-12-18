@@ -2,6 +2,16 @@
 
 Provider: medulla MEDULLA-DECISION-ENGINE-R134
 Consumer: meristem MERISTEM-RUN-R002
+Provider: medulla MEDULLA-DURABLE-KERNEL-R028.1.4
+Consumer: meristem MERISTEM-RUN-R025
+Provider: medulla MEDULLA-DURABLE-KERNEL-R028.1.5
+Consumer: meristem MERISTEM-RUN-R025
+Provider: medulla MEDULLA-DURABLE-KERNEL-R820.7
+Consumer: meristem MERISTEM-RUN-R027
+Provider: medulla MEDULLA-DURABLE-KERNEL-R028.1
+Consumer: meristem MERISTEM-RUN-R024
+Provider: medulla MEDULLA-DECISION-ENGINE-R134
+Consumer: meristem MERISTEM-RUN-R026
 
 ## Decisions
 
@@ -51,9 +61,22 @@ Medulla refuses with its own typed codes. Meristem reports these refusals withou
 - `tests/test_dependency.py` and `tests/test_checkpoint.py` run the dependency-plan and checkpoint vectors; `tests/graph/test_render_receipt_consumer.py` runs the receipt vectors against `tests/fixtures/medulla/render_receipt.json`.
 - `tests/gates/test_boundary_removal_census.py` and `tests/test_retired_quantum_security_standardization.py` hold the absence checks for the capabilities medulla owns.
 
+## Durable orchestration seams
+
+| Harness row | Engine row | What crosses |
+|---|---|---|
+| `MERISTEM-RUN-R025` | `MEDULLA-DURABLE-KERNEL-R028.1.4` | `list_revisions()` maps to `ListRunCheckpoints` (revision, digest, phase, size_bytes, published_at_ms); `restore_revision(n)` maps to `GetRunCheckpoint` with `revision`. Refusals `CHECKPOINT_REVISION_UNKNOWN` and `CHECKPOINT_REVISION_PRUNED` surface as `FORK_REVISION_UNKNOWN`. |
+| `MERISTEM-RUN-R025` | `MEDULLA-DURABLE-KERNEL-R028.1.5` | `ForkRunCheckpoint` creates the new durable item with no copied effect receipt; the harness never calls it itself, the host does. |
+| `MERISTEM-RUN-R027` | `MEDULLA-DURABLE-KERNEL-R820.7` | `EffectJournalPort.begin` maps to `MarkWorkItemEffectStarted` and `resolve` maps to `RecordEffectReceipt` with the key, outcome, result digest and an inline result of at most 262144 bytes. The engine row must accept the inline result; this is the one field the harness needs beyond the receipt it records today. |
+| `MERISTEM-RUN-R001.8.1` | no engine row yet | The engine must accept `base_revision` on the publish, fold the delta onto its base and return the full snapshot on read, refusing a base that is not the head with a stale-base code. No row owns this today; it is requested as a new `MEDULLA-DURABLE-KERNEL-R028.1` child and flagged to the orchestrator. Until it exists the harness publishes full snapshots only (`checkpoint.full_every` 1). |
+
+Thresholds (`max_attempts`, `backoff_*`, `timeout_s`, `max_fanout`, `full_every`) are decisions of `MEDULLA-DECISION-ENGINE`, received inside the dependency plan; the harness has a fallback default for each and chooses none.
+
+Test vectors: `tests/test_effect_journal.py` and `tests/test_checkpoint_fork.py` run the vectors against an in-memory engine stub with revision CAS and the effect phases Unstarted, Started and Resolved.
+
 ## Implementing specs
 
 | Side | Spec IDs |
 |---|---|
-| Provider | MEDULLA-DECISION-ENGINE-R134, MEDULLA-DECISION-ENGINE-R803, MEDULLA-PLACEMENT-R001, MEDULLA-CONTRACT-R050, MEDULLA-CONTRACT-R051 |
-| Consumer | MERISTEM-RUN-R001 to MERISTEM-RUN-R011, MERISTEM-RUN-R016 |
+| Provider | MEDULLA-DURABLE-KERNEL-R028.1, MEDULLA-DURABLE-KERNEL-R028.1.7, MEDULLA-DECISION-ENGINE-R134, MEDULLA-DECISION-ENGINE-R803, MEDULLA-PLACEMENT-R001, MEDULLA-CONTRACT-R050, MEDULLA-CONTRACT-R051, MEDULLA-DURABLE-KERNEL-R028.1.4, MEDULLA-DURABLE-KERNEL-R028.1.5, MEDULLA-DURABLE-KERNEL-R820.7 |
+| Consumer | MERISTEM-RUN-R001 to MERISTEM-RUN-R011, MERISTEM-RUN-R016, MERISTEM-RUN-R023, MERISTEM-RUN-R024, MERISTEM-RUN-R025, MERISTEM-RUN-R026, MERISTEM-RUN-R027, MERISTEM-RUN-R001.8.1 |

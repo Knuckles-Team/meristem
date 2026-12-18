@@ -21,6 +21,7 @@ A developer runs a task through arbora. Meristem executes the run: it applies th
 1. **Given** a host plan, **When** the run starts, **Then** the plan sets the model, tools and limits and the run stops at its budget.
 2. **Given** no host decision port, **When** the run starts, **Then** it uses the documented fallback plan or fails closed.
 3. **Given** an invalid received decision or receipt, **When** the run starts, **Then** it refuses with a typed code and zero model requests.
+4. **Given** a run that reaches an interrupt node, **When** the process is dropped and a host presents a valid value 24 hours later, **Then** a new process continues with that value and repeats no earlier effect; a failed task is retried by its own received policy, a map fans out over run-time data, and a retained revision can be forked.
 
 ### User Story 2 - Keep ownership where it belongs (Priority: P2)
 
@@ -44,10 +45,22 @@ A maintainer adds code to the repository. The ownership guards reject a module u
 - **FR-001c**: A named run plan is the host's decision, taken by medulla's decision engine; the harness applies it and holds no plan catalog of its own. Rows: `MERISTEM-RUN-R019`.
 - **FR-002**: The harness consumes the engine decisions it receives and refuses an invalid one. Rows: `MERISTEM-RUN-R002`, `MERISTEM-RUN-R003`, `MERISTEM-RUN-R004`, `MERISTEM-RUN-R005`, `MERISTEM-RUN-R006`, `MERISTEM-RUN-R007`, `MERISTEM-RUN-R009`, `MERISTEM-RUN-R010`, `MERISTEM-RUN-R011`.
 - **FR-003**: The ownership guards reject drift from the recorded owners. Rows: `MERISTEM-RUN-R008`, `MERISTEM-RUN-R012`, `MERISTEM-RUN-R013`, `MERISTEM-RUN-R014`, `MERISTEM-RUN-R015`, `MERISTEM-RUN-R016`.
+- **FR-004**: A task carries its own received retry policy, bound into the plan digest and counted in the checkpoint. Rows: `MERISTEM-RUN-R023`.
+- **FR-005**: An interrupt node pauses with a payload, releases the process and resumes with a validated value without repeating earlier effects. Rows: `MERISTEM-RUN-R024`.
+- **FR-006**: A run can be resumed or forked from any retained checkpoint revision with a recorded lineage and no inherited effects. Rows: `MERISTEM-RUN-R025`.
+- **FR-007**: A map task fans out over data decided at run time with checkpointed children, ordered gathering and a refused over-large fan-out. Rows: `MERISTEM-RUN-R026`.
+- **FR-008**: In-run model and tool effects are journaled through the host's effect journal so a resumed run repeats none and reconciles or refuses an uncertain one. Rows: `MERISTEM-RUN-R027`.
+- **FR-009**: Checkpoint saves publish only changed slots with a base revision and a periodic full snapshot, and restore is unchanged. Rows: `MERISTEM-RUN-R001.8.1`.
 
 ## Success Criteria
 
 - **SC-001**: Every row has a passing bound test at the merged head. Rows: `MERISTEM-RUN-R001`, `MERISTEM-RUN-R016`.
+- **SC-002**: Seeded fault injection of 100 transient failures over 20 tasks recovers within the declared attempts with the exact event count. Rows: `MERISTEM-RUN-R023`.
+- **SC-003**: A run suspended 24 hours of injected clock resumes on another process equal to an uninterrupted run with 0 duplicate effects in 1000 seeded runs. Rows: `MERISTEM-RUN-R024`.
+- **SC-004**: A fork of a 12-step run reproduces the prefix by digest and re-executes the suffix; 100 forks leave 64 retained revisions. Rows: `MERISTEM-RUN-R025`.
+- **SC-005**: A 64-way map with 5 percent injected failures completes in input order, survives 20 kill points and fits one checkpoint. Rows: `MERISTEM-RUN-R026`.
+- **SC-006**: 1000 seeded crash runs show 0 duplicate effects, 0 lost completed steps and at most 1 extra engine call per effect. Rows: `MERISTEM-RUN-R027`.
+- **SC-007**: Median bytes per save are at most 10 percent of the full snapshot for runs of at least 20 steps and restore is bit-equal. Rows: `MERISTEM-RUN-R001.8.1`.
 
 ## Why a new spec
 
@@ -68,3 +81,9 @@ Owned: the run loop, host ports, scaffold, dependency execution, history and che
 |---|---|---|---|---|
 | FR-001 | `MERISTEM-RUN-R001` | plan.md Production caller chain | T001 |  |
 | FR-001c | `MERISTEM-RUN-R019` | plan.md Production caller chain | T078 |  |
+| FR-004 | `MERISTEM-RUN-R023` | plan.md Amendment 2026-12-18 | T083 |  |
+| FR-005 | `MERISTEM-RUN-R024` | plan.md Amendment 2026-12-18 | T084 |  |
+| FR-006 | `MERISTEM-RUN-R025` | plan.md Amendment 2026-12-18 | T085 |  |
+| FR-007 | `MERISTEM-RUN-R026` | plan.md Amendment 2026-12-18 | T086 |  |
+| FR-008 | `MERISTEM-RUN-R027` | plan.md Amendment 2026-12-18 | T087 |  |
+| FR-009 | `MERISTEM-RUN-R001.8.1` | plan.md Amendment 2026-12-18 | T088 |  |
