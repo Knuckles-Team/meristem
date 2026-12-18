@@ -1,7 +1,24 @@
 # Medulla seam contract
 
 Provider: medulla MEDULLA-DECISION-ENGINE-R803
+Provider: medulla MEDULLA-DECISION-ENGINE-R121.101
+Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.1
+Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.2
+Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.3
+Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.4
+Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.5
+Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.6
+Provider: medulla MEDULLA-DECISION-ENGINE-R653.9
+Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1
+Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1.2
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R001
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R104
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R105
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R104.1
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R104.2
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R104.3
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R105.1
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R105.2
 
 Medulla measures the contrast between probe traces and decides each adoption. Meristem proposes candidates, runs the probes, sends the trace references, applies the answer and reflects the lesson. Meristem makes no ranking and holds no threshold.
 
@@ -15,6 +32,14 @@ Medulla measures the contrast between probe traces and decides each adoption. Me
 | Adoption, contrast and lesson records | medulla | One `DecisionLog` write (MEDULLA-DECISION-ENGINE-R803.8). Meristem has no other write path. |
 | Program match, bindings and demotion | medulla | One served `Decide` of kind `program_lookup` with `request_text` (MEDULLA-DECISION-ENGINE-R135.16). Meristem runs the bound steps and reports a `program_replay` run record (MEDULLA-DECISION-ENGINE-R135.17); rows MERISTEM-HARNESS-CYCLE-R022.4 to R022.8. Meristem holds no threshold and binds nothing. |
 | In-run consumer decisions | medulla | Each consumer rollup row below applies one engine decision it receives. |
+
+## Completion verdict seam (R104)
+
+The harness sends one `Decide` of kind `completion_verdict` with the criteria, their evidence digests (never command or output text) and the verifier run id. Medulla answers `green`, `local_fix`, `parent_required`, `external_block` or `unassessed`, the failed criteria, `claimed_but_missing`, `finding_digest`, `repeat` and, at the repeat limit, a missing-rule gap draft that the harness files once through the `Loops` write as a `file_gap` op of kind `missing_rule`. Medulla counts the repeats from its own records and refuses a third identical send-back with `SENDBACK_LOOP_DETECTED` until the gap is settled with a rule record. Refusal codes: `COMPLETION_NO_EVIDENCE`, `COMPLETION_DEFERRED_UNNAMED`, `COMPLETION_EVIDENCE_DIGEST_INVALID`, `SENDBACK_LOOP_DETECTED`, `GAP_RULE_REQUIRED` and `GAP_RULE_UNEXPECTED`; all pass through unchanged. Vectors: the served tests of MEDULLA-DECISION-ENGINE-R121.101.6 and MEDULLA-DECISION-ENGINE-R653.9; the consumer proves its side with `tests/harness/test_consumer_completion_verdict.py` against the recorded answers.
+
+## Spend ceiling seam (R105)
+
+The host reserves tokens on the capacity cell `spend:<workstream key>` before the run is claimed (ARBORA-HOST-R031.2) and passes the reservation to the harness as the run's `total_tokens_limit`. The harness stops the run at that ceiling and reports the summed usage on the terminal event, with unknown values as `null`. The terminal commit settles the lease in the engine (MEDULLA-DURABLE-KERNEL-R867.1.2): it charges `total_tokens`, else input plus output, else the whole reservation. The harness reserves, settles and raises nothing. Vectors: the served test of MEDULLA-DURABLE-KERNEL-R867.1; the consumer proves its side with `tests/graph/test_spend_ceiling.py`.
 
 ## Allowed call direction
 
@@ -96,10 +121,12 @@ The request is a `ContrastRequest` (`meristem/graph/harness_cycle.py:275`) with 
 | MERISTEM-HARNESS-CYCLE-R051 | MEDULLA-DECISION-ENGINE-R160 |
 | MERISTEM-HARNESS-CYCLE-R052 | MEDULLA-DECISION-ENGINE-R168 |
 | MERISTEM-HARNESS-CYCLE-R053 | MEDULLA-DECISION-ENGINE-R169 |
+| MERISTEM-HARNESS-CYCLE-R104 | MEDULLA-DECISION-ENGINE-R121.101 |
+| MERISTEM-HARNESS-CYCLE-R105 | MEDULLA-DURABLE-KERNEL-R867.1 |
 
 ## Implementing specs
 
 | Side | Spec IDs |
 |---|---|
 | Provider | MEDULLA-DECISION-ENGINE-R803, MEDULLA-DECISION-ENGINE-R136.3, MEDULLA-DECISION-ENGINE-R179.7, MEDULLA-ORCH-VOCAB-R801, MEDULLA-ORCH-VOCAB-R802 |
-| Consumer | MERISTEM-HARNESS-CYCLE-R001, MERISTEM-HARNESS-CYCLE-R003 to MERISTEM-HARNESS-CYCLE-R053 |
+| Consumer | MERISTEM-HARNESS-CYCLE-R001, MERISTEM-HARNESS-CYCLE-R003 to MERISTEM-HARNESS-CYCLE-R053, MERISTEM-HARNESS-CYCLE-R104, MERISTEM-HARNESS-CYCLE-R105 |

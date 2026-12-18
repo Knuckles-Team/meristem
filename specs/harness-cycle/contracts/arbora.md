@@ -1,7 +1,9 @@
 # Arbora seam contract
 
 Provider: arbora ARBORA-HOST-R035
+Provider: arbora ARBORA-HOST-R031.2
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R001.11
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R105
 
 Arbora drives the evolution tick. It registers the cycle and probe providers at startup, runs each probe through the run executor and binds the engine decision port. Meristem runs the steps and reports through the run event sink.
 
