@@ -713,6 +713,18 @@ Cross-repo rows. ARBORA-A2A-R001.5.2, R001.5.7 and R001.5.8 supply the capabilit
 
 A received dependency plan may hold four control step kinds beside prompt and tool steps. The medulla task-plan model owns them, and the medulla `BranchSelect` and `DecisionTableEval` questions own the verdicts. The harness asks the host `DecisionPort` for each branch verdict and decision result and applies it. It marks not-taken arm tasks `skipped` up to the matching join. An approval step releases its slot and awaits the host `ApprovalWaiter`; arbora binds it to its approval operations. A missing port refuses before any task starts. [contracts/process-control-steps.md](contracts/process-control-steps.md) names the provider and consumer rows. Call path: `iterate_run` → `validate_dependency_plan` → `_execute_dependency_plan` → `_apply_branch`, `_await_approval` or `_apply_decision`.
 
+### Amendment 2026-12-19: native computer use in the run
+
+The run family owns the in-run slice of native computer use: an agent operates a target machine through observe/act calls and the harness applies what it receives. `MERISTEM-RUN-R022` and its children hold the rows.
+
+- **Placement.** The loop lives in the planned `meristem/harness/computer_use_loop.py`: the harness layer already owns the per-task cycles (`task_run.py`) and imports `meristem/runtime`, while `meristem/graph` keeps dispatching through the dependency executor. The action and observation envelopes stay in `meristem/runtime/events.py`; the driver protocol stays in `meristem/runtime/computer_use_tier.py`.
+- **Seams.** The host binds a target driver (`HostPorts.computer_use`), a target sandbox lifecycle (`HostPorts.target_sandbox`) and the approval waiter (`HostPorts.approval`). The loop dispatches actions through the bound driver and builds no driver of its own. No MCP, server, API, A2A or store surface is added: the run stays in-process.
+- **Ownership split.** The target machine's action surface, observations, state ids, STALE_OBSERVATION, effects and approval markers, and the per-OS rows, belong to the systems-manager owner. The approval gating through the existing approval state machine (`ARBORA-OPS-R898.4`) belongs to arbora. The evidence recording of observations, actions, state ids and approvals belongs to medulla. The meristem rows state the consumption side only; the owning rows land in their own repositories and the seam contract is `contracts/computer-use-target.md`.
+- **Phase measurement.** Each step records the elapsed milliseconds of observe, decide, act and verify on the run's monotonic clock, and the terminal result carries at most 128 ordered samples. The received per-phase budgets default to the measured baseline p95 ceilings: observe 300 ms, decide 12100 ms, act 105 ms and verify 10 ms. The p50 targets — 270, 6200, 100 and 10 ms — are the reporting ceilings of the sample set. An over-budget phase emits one overrun event and never fails the step. The unit suite stays under one second per test, so the enforcement is the recording plus the overrun events, proved by the named test.
+- **Configuration.** `ComputerUseConfig` on `HarnessConfig` carries the received settings: `excerpt_bytes` (default 4096, at most 65536), `page_bytes` (default 32768, at most 1048576), `max_parallel_steps` (default 1, at most 64) and the four phase budgets. Every threshold is a received value with a fallback default only.
+- **Sandbox lifecycle.** Each computer-use task runs on its own target sandbox. The harness issues create, snapshot, reset and destroy through the bound lifecycle port and tracks the machine in `data-model.md`; the target side executes and meristem holds no store.
+- **Tests.** One planned test module `tests/test_computer_use_loop.py` holds the bound tests; the hot-path row enters at the real entry point `iterate_run` with scripted doubles and observes every effect from outside.
+
 ## Phase 2: Task approach
 
 One task per row in `tasks.md`; the host-facing rows land before the guards that name their modules.
@@ -736,3 +748,4 @@ The arbora host (arbora/api/ops/plans.py:485 and the AgentRunExecutor adapter at
 - `MERISTEM-RUN-R016`: [contracts/scion-sdk.md](contracts/scion-sdk.md)
 - `MERISTEM-RUN-R016`: [contracts/repository-manager.md](contracts/repository-manager.md)
 - `MERISTEM-RUN-R018`: [contracts/process-control-steps.md](contracts/process-control-steps.md)
+- `MERISTEM-RUN-R022`: [contracts/computer-use-target.md](contracts/computer-use-target.md)
