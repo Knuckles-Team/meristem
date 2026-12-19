@@ -80,6 +80,8 @@
 | `MERISTEM-RUN-R018.6` | Control step trace events. | Test: `tests/test_dependency_control.py::test_events_cite_verdicts_waits_and_skips` (L2). |
 | `MERISTEM-RUN-R018.7` | Hot-path proof: control steps in the real run loop. | Test: `tests/test_dependency_control.py::test_process_plan_branches_waits_and_joins` (L3). |
 | `MERISTEM-RUN-R019` | A named plan is applied from the host's decision; without a provider it refuses. | `tests/test_named_run_plan.py::test_a_named_plan_is_the_hosts_decision` proves the provider's plan is applied for a named request, a named request without a provider refuses `RunPlanUnavailable`, and an unnamed request gets the fallback plan. |
+| `MERISTEM-RUN-R022` | The computer-use loop runs inside the run and nothing self-certifies. | The children pass; the root test drives the real entry point. Proof: `tests/test_computer_use_loop.py::test_computer_use_run_through_the_real_entry_point` (planned, L3). |
+| `MERISTEM-RUN-R022.1` | The four phases are measured against the received baseline targets. | Test: `tests/test_computer_use_loop.py::test_phase_samples_and_overrun_events` (L1, planned) records a scripted step and asserts the four phase durations and one overrun event per over-budget phase. |
 
 ## Failure modes
 
@@ -153,6 +155,7 @@
 | `MERISTEM-RUN-R020.2` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the rows it proves own their inputs | n/a: the replay is a deterministic function of the plan and the input | n/a: a failed theorem fails the run; nothing partial lands | n/a: the replay is the determinism subject itself | n/a: the check budget is set by the engine's formal-verification family | n/a: a CI and test surface with no tenant scope | MERISTEM-RUN-R020.2 (a behaviour change stales the verdict through the content-hash binding) |
 | `MERISTEM-RUN-R020.3` | n/a: malformed model content is refused by the toolchain pin before any theorem runs | n/a: the theorem has no row dependency; the rows it proves own their inputs | n/a: the model proves the property over the child-run order | n/a: a failed theorem fails the run; nothing partial lands | n/a: the check is deterministic over the model content | n/a: the check budget is set by the engine's formal-verification family | n/a: a CI and test surface with no tenant scope | MERISTEM-RUN-R020.3 (a behaviour change stales the verdict through the content-hash binding) |
 | `MERISTEM-RUN-R021` | MERISTEM-RUN-R021 | MERISTEM-RUN-R021 | MERISTEM-RUN-R021 | MERISTEM-RUN-R021 | MERISTEM-RUN-R021 | MERISTEM-RUN-R020.3 | n/a: the graph runs inside one run's own scope | MERISTEM-RUN-R021 |
+| `MERISTEM-RUN-R022.1` | n/a: the row records durations only and validates no input of its own. | n/a: the row records into the run state and emits through the bound event port. | n/a: each step records its own four phases in step order. | MERISTEM-RUN-R022.1 (an over-budget phase emits its overrun event and the step keeps its remaining samples). | n/a: the recording has no side effect outside the run. | MERISTEM-RUN-R022.1 (the per-run budgets default to 300, 12100, 105 and 10 ms and an over-budget phase emits one overrun event). | n/a: the row reads the run clock and emits events through the bound event port only. | n/a: the row adds no persisted state and the samples die with the run. |
 
 ## Row test entries
 
@@ -160,3 +163,5 @@
 - `MERISTEM-RUN-R020.2`: `tests/formal/test_deterministic_replay.py::test_replay_equals_the_original_trace` (planned): the theorem checks against the current model content; a planted trace divergence is rejected with FORMAL_CHECK_FAILED.
 - `MERISTEM-RUN-R020.3`: `tests/formal/test_fan_out_budget.py::test_fan_out_never_exceeds_the_received_budget` (planned): the theorem checks against the current model content; a planted over-budget fan-out is rejected with FORMAL_CHECK_FAILED.
 - `MERISTEM-RUN-R021`: `tests/test_task_graph_fanout.py::test_independent_nodes_run_in_parallel`, `::test_node_waits_for_its_dependencies` and `::test_cycle_refused_before_any_node_runs`: three independent nodes run together inside the received budget, a dependant waits for its inputs, and a cyclic graph is refused before any node starts.
+
+- `MERISTEM-RUN-R022.1`: `tests/test_computer_use_loop.py::test_phase_samples_and_overrun_events` (planned): a scripted step records the four phase durations, the samples stay within the default budgets and a phase over its budget emits one `computer_use_phase_overrun` event.

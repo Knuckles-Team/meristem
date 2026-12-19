@@ -15,6 +15,12 @@
 - Host seams: `contracts/arbora.md:1`, `contracts/medulla.md:1`, `contracts/scion-sdk.md:1` and `contracts/repository-manager.md:1` hold the shapes the run consumes.
 - Retired ID aliases: `.config/spec-aliases.toml:5` maps the former `MERISTEM-BOUNDARY-` and `AU-BOUNDARY-` rows onto `MERISTEM-RUN-` rows.
 - Store: none; `meristem/graph/state.py:743` reads only the request and the bundle configuration.
+- Computer-use tier: `meristem/runtime/computer_use_tier.py:16` (`ComputerUseDriver`) is the driver protocol a run binds; `meristem/runtime/bridge.py:109` (`ActionDispatcher.dispatch`) routes a `ComputerUseAction` to the driver at `meristem/runtime/bridge.py:448`.
+- Action and observation envelopes: `meristem/runtime/events.py:135` (`ComputerUseAction`) and `meristem/runtime/events.py:258` (`ScreenObservation`) hold the shapes the loop carries.
+- Approval wait: `meristem/graph/dependency.py:322` (`_await_approval`) is the approval wait the computer-use act step reuses; arbora binds the port (`ARBORA-OPS-R898.4`).
+- Parallel scheduler: `meristem/harness/task_graph.py` backs `MERISTEM-RUN-R021`; the computer-use fan-out reuses the same scheduler and budget.
+- Host ports: `meristem/host_ports.py:682` (`HostPorts`) holds the bindings and `meristem/host_ports.py:742` (`approval_waiter`) is the accessor pattern the new computer-use ports follow.
+- Phase targets: `MERISTEM-RUN-R022.1` states the measured p50/p95 ceilings per phase; the received per-run budgets default to the p95 ceilings.
 
 ## Assumptions
 
