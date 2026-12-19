@@ -21,7 +21,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: Knuckles-Team/pipelines/.github/workflows/pages_pipeline.yml@490076d94f465da0f9396f69d5f4193bd8c20d8c
+    uses: Knuckles-Team/pipelines/.github/workflows/pages_pipeline.yml@main
     with:
       content_source: pages
       shared_theme_enabled: true
