@@ -15,6 +15,12 @@
 - Host seams: `contracts/arbora.md:1`, `contracts/medulla.md:1`, `contracts/scion-sdk.md:1` and `contracts/repository-manager.md:1` hold the shapes the run consumes.
 - Retired ID aliases: `.config/spec-aliases.toml:5` maps the former `MERISTEM-BOUNDARY-` and `AU-BOUNDARY-` rows onto `MERISTEM-RUN-` rows.
 - Store: none; `meristem/graph/state.py:743` reads only the request and the bundle configuration.
+- Computer-use tier: `meristem/runtime/computer_use_tier.py:16` (`ComputerUseDriver`) is the driver protocol a run binds; `meristem/runtime/bridge.py:109` (`ActionDispatcher.dispatch`) routes a `ComputerUseAction` to the driver at `meristem/runtime/bridge.py:448`.
+- Action and observation envelopes: `meristem/runtime/events.py:135` (`ComputerUseAction`) and `meristem/runtime/events.py:258` (`ScreenObservation`) hold the shapes the loop carries.
+- Approval wait: `meristem/graph/dependency.py:322` (`_await_approval`) is the approval wait the computer-use act step reuses; arbora binds the port (`ARBORA-OPS-R898.4`).
+- Parallel scheduler: `meristem/harness/task_graph.py` backs `MERISTEM-RUN-R021`; the computer-use fan-out reuses the same scheduler and budget.
+- Host ports: `meristem/host_ports.py:682` (`HostPorts`) holds the bindings and `meristem/host_ports.py:742` (`approval_waiter`) is the accessor pattern the new computer-use ports follow.
+- Phase targets: `MERISTEM-RUN-R022.1` states the measured p50/p95 ceilings per phase; the received per-run budgets default to the p95 ceilings.
 
 ## Assumptions
 
@@ -55,6 +61,8 @@
 - D-3 (revised): The row now cites `ARBORA-RELEASE-R003.4.9`, the row that binds the governed caller.
 - D-4: The rows keep their requirement. The wiring from the run loop stays required, and the rows state the current caller.
 - D-5: The row keeps `TEXT_ONLY_VIOLATION` as required behaviour. The limits follow the arbora policy code.
+- D-6: The state id, the effect marker and STALE_OBSERVATION are consumed from the target surface and never derived. The owning rows land with the sibling lanes; this spec states the consumption side and lists the cross-repo dependencies in its review notes.
+- D-7: The per-run phase budgets default to the baseline p95 ceilings (observe 300, decide 12100, act 105 and verify 10 ms). The p50 targets are the reporting ceilings of the sample set, and an over-budget phase emits an event instead of failing the step.
 
 ## Alternatives
 
@@ -65,6 +73,11 @@
 - Re-creating the retired boundary rows. Rejected: the alias file already maps them to `MERISTEM-RUN-` rows.
 - Upper-casing the lowercase refusals. Rejected: it would invent codes the code never raises.
 - Moving the host seams into this spec. Rejected: arbora, medulla and the SDK own them and the contracts name both sides.
+- Creating a new spec family for computer use. Rejected: the run family owns the in-run loop and the anti-sprawl rule extends an existing family first.
+- Deriving an action effect from its op name. Rejected: the verb/effect rules take the declared marker, and a name table can override a declaration.
+- Retrying a stale action with the same state id. Rejected: a stale id means the observation is superseded; the loop re-observes instead.
+- A live latency test in the unit suite. Rejected: the suite stays under one second per test; the phase recording and the overrun events are the enforcement the named test proves.
+- A hard per-run timeout at the p95 ceilings. Rejected: the decide tail reflects route load, and failing a run there would hide the regression the targets exist to report.
 
 ## Competitive techniques and targets
 
@@ -95,3 +108,4 @@ Techniques are described without names; every number is a starting default that 
 
 - Independent review (independent review lane (spec-review), 2026-12-11): mechanically verified all 78 rows against the code at the branch tip — every cited `file:line`, `file::symbol` and bound-test path resolves and each computed delivery_state is plausible — and deep-checked 6 of them semantically (Trigger/Outcome/Refuses vs implementation; bound tests assert the outcome, not just imports).
 - No untrue row found: the semantic deep-check and the mechanical pass over every row agree with the code; the readiness lane's closures stand.
+- Hand-checked (computer use): MERISTEM-RUN-R022 to MERISTEM-RUN-R022.10 — every cited `file:line` was compared against the code at the branch tip; the planned module, fields and tests are marked planned. The independent review of these rows is open; the lane's review notes carry it.
