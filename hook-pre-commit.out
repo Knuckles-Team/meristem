@@ -1,0 +1,18 @@
+[WARNING] The 'rev' field of repo 'https://github.com/Knuckles-Team/pipelines' appears to be a mutable reference (moving tag / branch).  Mutable references are never updated after first install and are not supported.  See https://pre-commit.com/#using-the-latest-version-for-a-repository for more details.  Hint: `pre-commit autoupdate` often fixes this.
+boundary owner registry.....................................................................................................................Passed
+boundary directory coverage.................................................................................................................Passed
+boundary file ownership.....................................................................................................................Passed
+trim trailing whitespace....................................................................................................................Passed
+fix end of files............................................................................................................................Passed
+check for merge conflicts...................................................................................................................Passed
+check for added large files.................................................................................................................Passed
+check yaml..............................................................................................................(no files to check)Skipped
+check toml..............................................................................................................(no files to check)Skipped
+check json..............................................................................................................(no files to check)Skipped
+detect private key..........................................................................................................................Passed
+ruff format.............................................................................................................(no files to check)Skipped
+ruff check..............................................................................................................(no files to check)Skipped
+State machines - a changed type has an explicit, tested transition table....................................................................Passed
+Secrets and identity - credentials, host/identity data, commit identities...................................................................Passed
+Spec - standard, contract coverage, decomposition, computed status (never tracked), spec-graph laws and Spec trailers.......................Passed
+Spec templates - .specify/templates equals the vended pipelines templates...................................................................Passed

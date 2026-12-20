@@ -1,0 +1,8 @@
+[WARNING] The 'rev' field of repo 'https://github.com/Knuckles-Team/pipelines' appears to be a mutable reference (moving tag / branch).  Mutable references are never updated after first install and are not supported.  See https://pre-commit.com/#using-the-latest-version-for-a-repository for more details.  Hint: `pre-commit autoupdate` often fixes this.
+trim trailing whitespace....................................................................................................................Passed
+fix end of files............................................................................................................................Passed
+check for added large files.................................................................................................................Passed
+State machines - a changed type has an explicit, tested transition table....................................................................Passed
+Secrets and identity - credentials, host/identity data, commit identities...................................................................Passed
+Spec - standard, contract coverage, decomposition, computed status (never tracked), spec-graph laws and Spec trailers.......................Passed
+Spec templates - .specify/templates equals the vended pipelines templates...................................................................Passed
