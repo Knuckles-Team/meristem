@@ -3,6 +3,12 @@
 Provider: arbora ARBORA-HOST-R007
 Consumer: meristem MERISTEM-RUN-R001
 Consumer: meristem MERISTEM-RUN-R019
+Provider: arbora ARBORA-A2A-R028
+Consumer: meristem MERISTEM-RUN-R027
+Provider: arbora ARBORA-A2A-R029
+Consumer: meristem MERISTEM-RUN-R025
+Provider: arbora ARBORA-A2A-R030
+Consumer: meristem MERISTEM-RUN-R024
 
 ## Decisions
 
@@ -55,9 +61,21 @@ Meristem refuses with typed exceptions and never substitutes a local default for
 - `tests/gates/test_boundary_removal_census.py` holds the absence checks for the capabilities arbora owns.
 - The arbora side proves the binding in its own host-composition tests.
 
+## Durable orchestration seams
+
+| Harness row | Arbora row | What crosses |
+|---|---|---|
+| `MERISTEM-RUN-R027` | `ARBORA-A2A-R028` | Arbora binds `HostPorts.effect_journal` over the engine effect receipt methods in its engine checkpoint binding and serves the revision list and read operations; it coalesces `resolve` into the next checkpoint publish. |
+| `MERISTEM-RUN-R025` | `ARBORA-A2A-R029` | The served `runs.fork` builds `RunRequest.fork` (`source_run_id`, `revision`, optional `state_patch`) after its own preview, approval and scope checks and calls `iterate_run`. |
+| `MERISTEM-RUN-R024` | `ARBORA-A2A-R030` | On the `interrupt` event and the `SUSPENDED` result the host persists the interrupt, releases the run lease and starts no loop; the served `runs.resume` verifies the resumer, then calls `iterate_run` with `RunRequest.resume` carrying `ResumeValue`. |
+
+Refusal codes added to the harness side: `RETRY_POLICY_INVALID`, `RETRY_NOT_ALLOWED`, `RETRY_WAIT_UNAVAILABLE`, `RETRY_STATE_ILLEGAL`, `INTERRUPT_STATE_ILLEGAL`, `INTERRUPT_VALUE_INVALID`, `INTERRUPT_NOT_SUSPENDED`, `INTERRUPT_STALE`, `INTERRUPT_PAYLOAD_TOO_LARGE`, `INTERRUPT_SCHEMA_INVALID`, `FORK_REVISION_UNKNOWN`, `FORK_PATCH_INVALID`, `MAP_FANOUT_EXCEEDED`, `MAP_INPUT_NOT_ARRAY`, `MAP_SPEC_INVALID`, `MAP_STATE_ILLEGAL`, `EFFECT_JOURNAL_UNAVAILABLE`, `EFFECT_KEY_CONFLICT`, `CHECKPOINT_DELTA_BASE_STALE` and `CHECKPOINT_DELTA_INVALID`; the host maps each to its served error.
+
+`ResumeValue` fields: `interrupt_id` (sha256 hex), `outcome` (`resumed`, `cancelled` or `timed_out`), `value` (JSON) and `resumed_by` (the verified principal). Test vectors: `tests/test_interrupt_node.py` and `tests/test_checkpoint_fork.py` run them with a recorded host.
+
 ## Implementing specs
 
 | Side | Spec IDs |
 |---|---|
-| Provider | ARBORA-HOST-R007, ARBORA-HOST-R011, ARBORA-HOST-R027.1 |
-| Consumer | MERISTEM-RUN-R001, MERISTEM-RUN-R008, MERISTEM-RUN-R014, MERISTEM-RUN-R016, MERISTEM-RUN-R019 |
+| Provider | ARBORA-HOST-R007, ARBORA-HOST-R011, ARBORA-HOST-R027.1, ARBORA-A2A-R028, ARBORA-A2A-R029, ARBORA-A2A-R030 |
+| Consumer | MERISTEM-RUN-R001, MERISTEM-RUN-R008, MERISTEM-RUN-R014, MERISTEM-RUN-R016, MERISTEM-RUN-R019, MERISTEM-RUN-R024, MERISTEM-RUN-R025, MERISTEM-RUN-R027 |

@@ -58,9 +58,25 @@
 
 ## Alternatives
 
+- Adding durability modes that write after a step, in the background or at exit. Rejected: the in-flight marker plus the after-step snapshot is already stronger.
+- Extending the approval waiter with a value. Rejected: it holds a live process while it waits.
+- New methods on the checkpoint port for effects. Rejected: effects need a record per key and an optional binding.
+
 - Re-creating the retired boundary rows. Rejected: the alias file already maps them to `MERISTEM-RUN-` rows.
 - Upper-casing the lowercase refusals. Rejected: it would invent codes the code never raises.
 - Moving the host seams into this spec. Rejected: arbora, medulla and the SDK own them and the contracts name both sides.
+
+## Competitive techniques and targets
+
+Techniques are described without names; every number is a starting default that a measurement replaces.
+
+- Per-node retry. A specialist orchestrator attaches an attempt count, a growing delay, a jitter and an error filter to each node. Our rows copy the shape and add what a store-less harness can prove: the delay is a pure function of run id, step id and attempt, so a replay computes the same schedule, and the attempt count is checkpointed, so a crash does not reset it. Target derivation: 100 injected failures over 20 tasks with up to 8 attempts, each delay equal to the formula to 1 ms, and 50 kill points, which covers each phase boundary of the attempt machine several times.
+- Interrupt and resume with a value. A specialist orchestrator pauses a node, hands a payload to the caller and resumes by restarting the node from its beginning, so effects written before the pause run again. Our node journals those effects first (the effect journal row) and resumes after the pause, never from the node's start, and the suspended run holds no process. Targets: 0 duplicates in 1000 seeded runs (the count that bounds the duplicate rate below 0.3 percent at 95 percent confidence when none is seen), 0 CPU and 0 writes while suspended, resume to first step at most 500 ms at p95 (about twice the engine's checkpoint read at 1 MiB plus one scheduler tick).
+- Time travel. A specialist orchestrator reads any stored checkpoint and forks a thread from it with edited state. Ours reads any of the 64 retained engine revisions, forks to a new run with a fresh identity and no inherited receipts, and records the patch by digest. Target: fork start at most 300 ms at p95 with a 1 MiB checkpoint, one engine fork (20 ms target) plus one read and one write of the snapshot.
+- Dynamic fan-out. A specialist orchestrator spawns one task per element of run-time data. Ours expands children from the stored prerequisite output, gives each its own slot, retry and effect keys, and refuses an over-large fan-out instead of truncating. Target: 64 children with 5 percent injected failures, 20 kill points, and a checkpoint of at most 1 MiB, which leaves about 16 KiB per child.
+- Exactly-once resume. A specialist orchestrator documents that a restarted node repeats its effects and advises idempotent code. Ours journals each effect through the engine so a resolved effect is taken from the record and an uncertain one is reconciled or refused. Target: 0 duplicate effects and 0 lost completed steps in 1000 seeded crash runs over the four phase boundaries; at most 1 extra engine call per effect.
+- Checkpoint cost and durability modes. A specialist orchestrator offers three durability modes (write after each step, in the background, or at exit) to trade safety for speed. They are not adopted: the harness already writes an in-flight marker before each effect and a snapshot after it, which is stronger than writing only after a step, and a background or exit write would reopen the uncertain-step window. The cost lever is a delta checkpoint instead: only the changed task slots and a base revision, with a full snapshot every 16 saves. Target: median bytes per save at most 10 percent of the full snapshot (a changed slot is about 4 percent of a 1 MiB state at 40,000 bytes per step) and a restore equal bit for bit.
+- Dependency note. The delta needs the engine to accept a base revision and fold it. No engine row owns that today; it is recorded in contracts/medulla.md and is reported to the orchestrator.
 
 ## Review
 
