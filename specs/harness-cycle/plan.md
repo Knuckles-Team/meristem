@@ -215,6 +215,10 @@ The pack file is `meristem/ontology/run_state_machines.ttl`. `:RunMachine`, `:Ta
 
 Entry point `meristem.graph.execute_graph` → `meristem/graph/runner.py::execute_graph_iter` → `meristem/graph/executor.py::iterate_run` → `transition` at the status writes `executor.py:273,308,344,521` → `meristem/graph/dependency.py::run_dependency_graph` → `transition_task` at `dependency.py:643,846,877,922,984` and the cancel mapping at `dependency.py:738,956,1007,1108` → `meristem/graph/checkpoint.py` save and restore at `checkpoint.py:257-269,369-379` → `meristem/rlm/runner.py::_run_drained` at `runner.py:181-198` → probe `meristem/graph/harness_cycle.py:156`. Wiring rows: R084.3, R085.3, R086.1 to R086.3. Hot-path proof: `tests/graph/test_run_state_machine.py::test_execute_graph_status_changes_all_pass_through_transition` and `tests/graph/test_task_state_machine.py::test_run_dependency_graph_status_changes_all_pass_through_transition_task`.
 
+### Comparison run (R023.2)
+
+The run opens one comparison, adds findings after each stage and seals it. It keeps the comparison id and the last revision. A content digest names each finding, so a resent batch is harmless. The engine derives classes and standings.
+
 ## Cross-repo seams
 
 - `MERISTEM-HARNESS-CYCLE-R001`: [contracts/medulla.md](contracts/medulla.md)

@@ -63,6 +63,9 @@
 - D-5: The row keeps `TEXT_ONLY_VIOLATION` as required behaviour. The limits follow the arbora policy code.
 - D-6: The state id, the effect marker and STALE_OBSERVATION are consumed from the target surface and never derived. The owning rows land with the sibling lanes; this spec states the consumption side and lists the cross-repo dependencies in its review notes.
 - D-7: The per-run phase budgets default to the baseline p95 ceilings (observe 300, decide 12100, act 105 and verify 10 ms). The p50 targets are the reporting ceilings of the sample set, and an over-budget phase emits an event instead of failing the step.
+- D-8: The target class is received and decides the lifecycle branch. A run never opens a session and never asks for consent, because only the host can show who asks.
+- D-9: `HUMAN_CONTROL` suspends and does not fail, because the person can hand control back. The other stop codes fail the task.
+- D-10: A checkpoint holds no screen content. A resumed run observes again, which costs one observation and leaks nothing.
 
 ## Alternatives
 
@@ -78,6 +81,8 @@
 - Retrying a stale action with the same state id. Rejected: a stale id means the observation is superseded; the loop re-observes instead.
 - A live latency test in the unit suite. Rejected: the suite stays under one second per test; the phase recording and the overrun events are the enforcement the named test proves.
 - A hard per-run timeout at the p95 ceilings. Rejected: the decide tail reflects route load, and failing a run there would hide the regression the targets exist to report.
+- Resetting a person's host after a failed task. Rejected: a reset destroys the person's own work.
+- Waiting in a loop until the person is idle. Rejected: the agent would take control back without being asked.
 
 ## Competitive techniques and targets
 
@@ -109,3 +114,5 @@ Techniques are described without names; every number is a starting default that 
 - Independent review (independent review lane (spec-review), 2026-12-11): mechanically verified all 78 rows against the code at the branch tip — every cited `file:line`, `file::symbol` and bound-test path resolves and each computed delivery_state is plausible — and deep-checked 6 of them semantically (Trigger/Outcome/Refuses vs implementation; bound tests assert the outcome, not just imports).
 - No untrue row found: the semantic deep-check and the mechanical pass over every row agree with the code; the readiness lane's closures stand.
 - Hand-checked (computer use): MERISTEM-RUN-R022 to MERISTEM-RUN-R022.10 — every cited `file:line` was compared against the code at the branch tip; the planned module, fields and tests are marked planned. The independent review of these rows is open; the lane's review notes carry it.
+- R-9: The step log could reach a checkpoint with screen excerpts in it. Closed by: MERISTEM-RUN-R022.13
+- R-10: Every target was treated as disposable, so a run could reset a person's host. Closed by: MERISTEM-RUN-R022.11

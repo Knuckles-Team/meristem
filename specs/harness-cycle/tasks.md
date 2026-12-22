@@ -169,3 +169,25 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T162 [US1] MERISTEM-HARNESS-CYCLE-R103 Run the code step in its own network namespace and reach the door only over one bind-mounted Unix socket. Size: M, 1 PR, 1 day.
 - [ ] T163 [US1] MERISTEM-HARNESS-CYCLE-R103 Report the code step layers a host cannot provide, by a bounded trial launch through the sandbox launcher. Size: S, 1 PR, 2 hours.
 - [ ] T164 [US1] MERISTEM-HARNESS-CYCLE-R041.3 Validate candidate ids before they become path segments: add the closed pattern and the resolved-target containment check to `scaffold_skills`, with refusal tests for traversal, absolute ids, symlinks and encoded separators.
+- [ ] T165 [US1] MERISTEM-HARNESS-CYCLE-R104 Consumer of the completion verdict (rollup). Size: M, 1 PR, 1 day.
+- [ ] T166 [US1] MERISTEM-HARNESS-CYCLE-R104.1 Ask the completion verdict with digests only. Size: S, 1 PR, 2 hours.
+- [ ] T167 [US1] MERISTEM-HARNESS-CYCLE-R104.2 End the run only on a green verdict. Size: S, 1 PR, 2 hours.
+- [ ] T168 [US1] MERISTEM-HARNESS-CYCLE-R104.3 File the missing-rule gap draft through the Loops write. Size: S, 1 PR, 2 hours.
+- [ ] T169 [US1] MERISTEM-HARNESS-CYCLE-R105 Consumer of the workstream spend ceiling (rollup). Size: M, 1 PR, 1 day.
+- [ ] T170 [US1] MERISTEM-HARNESS-CYCLE-R105.1 Stop the run at the received token ceiling. Size: S, 1 PR, 2 hours.
+- [ ] T171 [US1] MERISTEM-HARNESS-CYCLE-R105.2 Report measured usage with unknown as unknown. Size: S, 1 PR, 2 hours.
+- [ ] T172 [US1] MERISTEM-HARNESS-CYCLE-R021.10 Fan-out arms read one snapshot and isolate divergent writes. Size: S, 1 PR, 2 hours.
+- [ ] T173 [US1] MERISTEM-HARNESS-CYCLE-R023.2 A comparison run submits each finding with its source as it goes.
+  - Files: new: `meristem/harness/comparison_run.py`, new: `tests/harness/test_comparison_run.py`.
+  - Types: `class ComparisonRun: async open(subjects, levels, predecessor), async submit(findings, unavailable), async seal() -> str`.
+  - Wire: n/a: no wire change.
+  - Refusal triggers: ENGINE_DECISION_UNAVAILABLE (raised as `EngineDecisionRefused("engine_decision_unavailable")`): no engine decision port is bound.
+  - Machine: n/a: the row holds no lifecycle.
+  - Storage: n/a: the row stores nothing. Migration: none.
+  - Semantics: batches are idempotent by content digest.
+  - Limits: 500 findings a batch.
+  - Observability: trace events with counts of sent, dropped and unavailable.
+  - Security: claims enter the trace as counts only.
+  - Out of scope: reviewing gaps and choosing subjects.
+  - Accept: `uv run pytest tests/harness/test_comparison_run.py`.
+- [ ] T174 [US1] MERISTEM-HARNESS-CYCLE-R106 Name the outputs of a completed run in its terminal event. Size: S, 1 PR, 3 hours.

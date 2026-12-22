@@ -136,6 +136,8 @@ An operator relies on the run loop to apply the decisions the engine makes and t
 - **FR-078**: Extend the engine decision port with served reads and writes. Rows: `MERISTEM-HARNESS-CYCLE-R079`.
 - **FR-079**: Condition the next step on a committed observation reference. Rows: `MERISTEM-HARNESS-CYCLE-R082`.
 - **FR-080**: Export meristem environment declarations. Rows: `MERISTEM-HARNESS-CYCLE-R083`.
+- **FR-081**: A comparison run submits each finding with its source and can be resumed. Rows: `MERISTEM-HARNESS-CYCLE-R023.2`.
+- **FR-082**: Name what a completed run made in its terminal event. Rows: `MERISTEM-HARNESS-CYCLE-R106`.
 
 ## Success Criteria
 
@@ -310,3 +312,4 @@ An operator relies on the run loop to apply the decisions the engine makes and t
 | FR-078 | `MERISTEM-HARNESS-CYCLE-R079` | [plan.md](plan.md) | T-118 |  |
 | FR-079 | `MERISTEM-HARNESS-CYCLE-R082` | [plan.md](plan.md) | T-119 |  |
 | FR-080 | `MERISTEM-HARNESS-CYCLE-R083` | [plan.md](plan.md) | T-120 |  |
+| FR-081 | `MERISTEM-HARNESS-CYCLE-R023.2` | plan.md "Comparison run" | T-MERISTEM-HARNESS-CYCLE-R023.2 |  |

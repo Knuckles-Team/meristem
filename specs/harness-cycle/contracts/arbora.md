@@ -2,6 +2,9 @@
 
 Provider: arbora ARBORA-HOST-R035
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R001.11
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R104.1
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R105
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R105.2
 
 Arbora drives the evolution tick. It registers the cycle and probe providers at startup, runs each probe through the run executor and binds the engine decision port. Meristem runs the steps and reports through the run event sink.
 
@@ -11,6 +14,8 @@ Arbora drives the evolution tick. It registers the cycle and probe providers at 
 |---|---|---|
 | Host registration of the cycle and probe providers | arbora | Arbora calls `HostPorts.cycle` and `HostPorts.probe` (ARBORA-HOST-R035). Meristem adds no registration code. |
 | Engine decision port | arbora | Arbora binds the port and its `log` call (ARBORA-OPS-R890). Meristem calls it and holds no client of its own. |
+| Commit of a completion verdict | arbora | Arbora commits the sealed answer before it returns it (ARBORA-OPS-R890.7). A failed commit is a refused call. |
+| Usage in the terminal commit | arbora | Arbora copies the measured counts of the terminal event and leaves an unknown count out (ARBORA-HOST-R031.4). |
 | Probe admission and execution | arbora | The host executor admits each probe run and returns its trace. Meristem checks the run identity of the reply. |
 | Tick trigger | arbora | One tick per completed run. A probe run carries `metadata.harness_probe` and never starts a tick. |
 
