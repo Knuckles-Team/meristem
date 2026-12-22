@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [6.1.4] - 2026-12-22
+
 ### Fixed
 - The code step's sandbox gives its child `/dev/urandom`, read-only, and nothing else of `/dev`. An interpreter built without `getrandom`, such as a standalone Python 3.12 build, stopped at start, so the code step never ran there.
 - A `SANDBOX_CAPABILITY_MISSING` refusal of a child that stopped before its script now carries that child's own last error line, also as `detail` of the names `probe_layers()` returns. It no longer reports only the layer `netns`.
