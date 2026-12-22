@@ -790,7 +790,7 @@ The gate scripts and census tests listed in `MERISTEM-RUN-R012` to `MERISTEM-RUN
 
 ## Production caller chain
 
-The arbora host (arbora/api/ops/plans.py:485 and the AgentRunExecutor adapter at arbora/agent_runs.py:583, per contracts/arbora.md) calls `meristem.graph.executor.iterate_run`, which resolves the plan, runs the loop and publishes events through the host ports. For the durable rows the same chain goes on: arbora's served `runs.resume` and `runs.fork` operations (`ARBORA-A2A-R030`, `ARBORA-A2A-R029`) call `iterate_run` with `RunRequest.resume` or `RunRequest.fork`, and arbora's checkpoint binding supplies `RunCheckpointPort` and `EffectJournalPort` over the engine methods of `MEDULLA-DURABLE-KERNEL-R028.1.4`, `R028.1.5` and `R820.7`.
+In arbora, `api/ops/plans.py` and the `AgentRunExecutor` adapter in `agent_runs.py` (per `contracts/arbora.md`) call `meristem.graph.executor.iterate_run`, which resolves the plan, runs the loop and publishes events through the host ports. For the durable rows the same chain goes on: arbora's served `runs.resume` and `runs.fork` operations (`ARBORA-A2A-R030`, `ARBORA-A2A-R029`) call `iterate_run` with `RunRequest.resume` or `RunRequest.fork`, and arbora's checkpoint binding supplies `RunCheckpointPort` and `EffectJournalPort` over the engine methods of `MEDULLA-DURABLE-KERNEL-R028.1.4`, `R028.1.5` and `R820.7`.
 
 ## Cross-repo seams
 
