@@ -6,7 +6,9 @@ group, in a fresh empty working directory, with an empty environment plus the
 allowlist the run passes, and ``PWD`` naming that directory (the launcher sets
 it); no host variable is inherited (the interpreter may still coerce a C
 locale to ``LC_CTYPE=C.UTF-8`` by itself). Only its stdin and stdout pipes
-reach the harness; stderr is discarded.
+reach the harness; the script's stderr is discarded. What the launcher and the
+interpreter write to stderr before the script starts is read for one purpose:
+its last error line is the reason a refusal carries.
 
 On Linux five layers confine it, each required, applied before the script's
 first line runs:
@@ -14,14 +16,17 @@ first line runs:
 * its own network namespace and mount view, made by an unprivileged
   namespace launcher (``bwrap``): no interface other than the namespace's own
   loopback, so no route to the host or beyond; the only paths in view are the
-  runtime paths (read-only), the working directory and the one door socket,
+  runtime paths (read-only), the working directory, the random device
+  ``/dev/urandom`` (an interpreter built without ``getrandom`` cannot start
+  without it; nothing else of ``/dev`` is in view) and the one door socket,
   bind-mounted at ``DOOR_SOCKET_PATH`` and named to the script in
   ``DOOR_SOCKET_ENV``. The child verifies the namespace before anything else;
 * resource limits: ``memory_bytes`` as the address-space limit,
   ``process_count`` as the task limit, a CPU backstop from ``wall_time_ms``,
   no core files; a value is only ever lowered, never raised;
 * ``no_new_privs``;
-* Landlock: read-only access to the listed runtime paths, full access to the
+* Landlock: read-only access to the listed runtime paths and the random
+  device, full access to the
   working directory only, no TCP bind or connect at all, and no abstract Unix
   socket or signal outside the sandbox;
 * a seccomp filter: no program start, no process other than a thread, no
@@ -60,6 +65,12 @@ LAYERS = ("netns", "rlimits", "no_new_privs", "landlock", "seccomp")
 DOOR_SOCKET_PATH = "/run/door.sock"
 DOOR_SOCKET_ENV = "ARBORA_DOOR_SOCKET"
 
+# The one device in view: the random source of an interpreter without getrandom.
+_RANDOM_DEVICE = "/dev/urandom"
+# How much of the pre-start stderr is kept, and of its last error line passed on.
+_STDERR_TAIL = 4096
+_DETAIL_MAX = 512
+
 # Top-level links a merged-usr system resolves its loader through.
 _SYSTEM_LINKS = ("/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32")
 
@@ -82,7 +93,20 @@ class SandboxRefusal(Exception):
     def __init__(self, code: str, layers: Sequence[str] = (), detail: str = "") -> None:
         self.code = code
         self.layers = tuple(layers)
-        super().__init__(f"{code}: {', '.join(self.layers) or detail}")
+        self.detail = detail
+        reason = ": ".join(part for part in (", ".join(self.layers), detail) if part)
+        super().__init__(f"{code}: {reason}")
+
+
+class MissingLayers(tuple[str, ...]):
+    """The missing layer names, with the child's own last error line."""
+
+    detail: str
+
+    def __new__(cls, layers: Iterable[str], detail: str = "") -> MissingLayers:
+        missing = super().__new__(cls, layers)
+        missing.detail = detail
+        return missing
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,18 +197,23 @@ def probe_layers(
     An absent launcher, a launch that fails, a child left in the launching
     namespace, a missing door socket, or no answer within ``deadline_s``
     seconds each name ``netns``; a child that stops at another layer names it.
+    The returned names carry, as ``detail``, the last error line of a trial
+    child that stopped before its script.
     """
     missing = set(_kernel_layers())
+    detail = ""
     if "netns" not in missing:
-        missing.update(_trial_launch(namespace_tool, deadline_s, work_root))
-    return tuple(layer for layer in LAYERS if layer in missing)
+        launched = _trial_launch(namespace_tool, deadline_s, work_root)
+        missing.update(launched)
+        detail = launched.detail
+    return MissingLayers((layer for layer in LAYERS if layer in missing), detail)
 
 
 def _trial_launch(
     namespace_tool: Path | str | None,
     deadline_s: float,
     work_root: Path | str | None,
-) -> tuple[str, ...]:
+) -> MissingLayers:
     import socket
     import subprocess
 
@@ -213,37 +242,41 @@ def _trial_launch(
             )
             tool = sandbox.namespace_tool
             if tool is None or not os.access(tool, os.X_OK):
-                return ("netns",)
+                return MissingLayers(("netns",))
             sandbox.workdir = root / "work"
             sandbox.workdir.mkdir()
+            discard = os.open(os.devnull, os.O_WRONLY)
             try:
                 child = subprocess.Popen(
                     sandbox._launch_argv(str(tool), sandbox.workdir),
                     stdin=subprocess.PIPE,
                     stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
                     cwd=sandbox.workdir,
                     env=sandbox.env,
+                    pass_fds=(discard,),
                     start_new_session=True,
                 )
-            except OSError:
-                return ("netns",)
-            config = sandbox._config(_TRIAL_SCRIPT).encode("utf-8") + b"\n"
+            except OSError as exc:
+                return MissingLayers(("netns",), str(exc)[:_DETAIL_MAX])
+            finally:
+                os.close(discard)
+            config = sandbox._config(_TRIAL_SCRIPT, discard).encode("utf-8") + b"\n"
             try:
-                stdout, _ = child.communicate(config, timeout=deadline_s)
+                stdout, stderr = child.communicate(config, timeout=deadline_s)
             except subprocess.TimeoutExpired:
                 with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(child.pid, signal.SIGKILL)
-                child.communicate()
-                return ("netns",)
+                _, stderr = child.communicate()
+                return MissingLayers(("netns",), _last_error_line(stderr))
             code = child.wait()
     finally:
         shutil.rmtree(root, ignore_errors=True)
     if stdout == _READY + b"ok\n" and code == 0:
-        return ()
+        return MissingLayers(())
     if not stdout.startswith(_READY):
-        return (_layer_for_exit(code),)
-    return ("netns",)
+        return MissingLayers((_layer_for_exit(code),), _last_error_line(stderr))
+    return MissingLayers(("netns",))
 
 
 class ProgramSandbox:
@@ -285,30 +318,40 @@ class ProgramSandbox:
     async def start(self, script: str) -> None:
         """Refuse or launch the confined script."""
         self._validate(script)
-        missing = list(self._probe())
+        probed = self._probe()
+        detail = getattr(probed, "detail", "")
+        missing = list(probed)
         tool = self.namespace_tool
         if tool is None or not os.access(tool, os.X_OK):
             missing.insert(0, "netns")
         if missing:
-            raise SandboxRefusal("SANDBOX_CAPABILITY_MISSING", missing)
+            raise SandboxRefusal("SANDBOX_CAPABILITY_MISSING", missing, detail)
         self.workdir = Path(
             tempfile.mkdtemp(prefix="program-sandbox-", dir=self.work_root)
         )
-        self._process = await asyncio.create_subprocess_exec(
-            *self._launch_argv(str(tool), self.workdir),
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-            cwd=self.workdir,
-            env=self.env,
-            start_new_session=True,
-        )
+        # The child moves its stderr here before the script's first line.
+        discard = os.open(os.devnull, os.O_WRONLY)
+        try:
+            self._process = await asyncio.create_subprocess_exec(
+                *self._launch_argv(str(tool), self.workdir),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                cwd=self.workdir,
+                env=self.env,
+                pass_fds=(discard,),
+                start_new_session=True,
+            )
+        finally:
+            os.close(discard)
         self.pid = self._process.pid
         stdin = self._process.stdin
         if stdin is None:
             raise RuntimeError("the sandbox stdin pipe is missing")
-        stdin.write(self._config(script).encode("utf-8") + b"\n")
-        await stdin.drain()
+        stdin.write(self._config(script, discard).encode("utf-8") + b"\n")
+        # A child that already stopped is reported by ``wait``, with its reason.
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+            await stdin.drain()
         stdin.close()
 
     async def wait(self, *, stdout_max_bytes: int) -> SandboxOutcome:
@@ -351,7 +394,8 @@ class ProgramSandbox:
     def _launch_argv(self, tool: str, workdir: Path) -> list[str]:
         """The namespace launcher's argv: a fresh namespace set and mount view."""
         module = str(Path(__file__).resolve())
-        argv = [tool, "--unshare-all", "--die-with-parent", "--proc", "/proc"]
+        argv = [tool, "--unshare-all", "--die-with-parent"]
+        argv += ["--dev-bind", _RANDOM_DEVICE, _RANDOM_DEVICE, "--proc", "/proc"]
         mounted = [str(path) for path in self.runtime_paths]
         for path in mounted:
             argv += ["--ro-bind", path, path]
@@ -365,10 +409,11 @@ class ProgramSandbox:
             argv += ["--bind", str(self.door_socket), DOOR_SOCKET_PATH]
         return [*argv, "--chdir", str(workdir), "--", sys.executable, "-I", module]
 
-    def _config(self, script: str) -> str:
+    def _config(self, script: str, discard_fd: int) -> str:
         return json.dumps(
             {
                 "script": script,
+                "discard_fd": discard_fd,
                 "runtime_paths": [str(path) for path in self.runtime_paths],
                 "workdir": str(self.workdir),
                 "host_netns": os.stat("/proc/self/ns/net").st_ino,
@@ -390,8 +435,17 @@ class ProgramSandbox:
             raise RuntimeError("the sandbox stdout pipe is missing")
         ready = await process.stdout.read(1)
         if ready != _READY:
+            tail = b""
+            while process.stderr is not None and (
+                chunk := await process.stderr.read(65536)
+            ):
+                tail = (tail + chunk)[-_STDERR_TAIL:]
             code = await process.wait()
-            raise SandboxRefusal("SANDBOX_CAPABILITY_MISSING", [_layer_for_exit(code)])
+            raise SandboxRefusal(
+                "SANDBOX_CAPABILITY_MISSING",
+                [_layer_for_exit(code)],
+                _last_error_line(tail),
+            )
         stdout = await process.stdout.read(stdout_max_bytes + 1)
         exceeded = len(stdout) > stdout_max_bytes
         if exceeded:
@@ -427,6 +481,18 @@ def _symlinks_on_the_way(path: str) -> list[str]:
                 pending.append(str(Path(target, *rest)))
                 break
     return found
+
+
+def _last_error_line(stderr: bytes) -> str:
+    """The child's own last error line, or nothing when it wrote none.
+
+    An interpreter that cannot start prints its state after the error, so its
+    ``Fatal Python error`` line is preferred over the lines that follow it.
+    """
+    text = stderr[-_STDERR_TAIL:].decode("utf-8", "replace")
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    fatal = [line for line in lines if line.startswith("Fatal Python error:")]
+    return (fatal or lines)[-1][:_DETAIL_MAX] if lines else ""
 
 
 def _layer_for_exit(code: int) -> str:
@@ -691,7 +757,8 @@ def _install_landlock(runtime_paths: Sequence[str], workdir: str) -> None:
     try:
         file_rights = (1 << 0) | (1 << 1) | (1 << 2) | (1 << 14) | (1 << 15)
         for path, rights in [(p, read_only) for p in runtime_paths] + [
-            (workdir, handled)
+            (_RANDOM_DEVICE, read_only),
+            (workdir, handled),
         ]:
             _landlock_path(libc, ruleset, path, rights, file_rights & handled)
         if libc.syscall(446, ruleset, 0) != 0:
@@ -783,13 +850,17 @@ def _apply_layers(config: Mapping[str, Any]) -> None:
     for index, step in enumerate(steps):
         try:
             step()
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError) as exc:
+            os.write(2, f"{exc}\n".encode("utf-8", "replace"))
             os._exit(_LAYER_EXIT_BASE + index)
 
 
 def _child_main() -> None:
     config = json.loads(sys.stdin.buffer.readline())
     _apply_layers(config)
+    # From here on stderr is the script's, and the script's stderr is discarded.
+    os.dup2(int(config["discard_fd"]), 2)
+    os.close(int(config["discard_fd"]))
     sys.stdout.buffer.write(_READY)
     sys.stdout.buffer.flush()
     script = Path(config["workdir"]) / "code_step.py"
@@ -805,6 +876,7 @@ __all__ = [
     "DOOR_SOCKET_ENV",
     "DOOR_SOCKET_PATH",
     "LAYERS",
+    "MissingLayers",
     "ProgramSandbox",
     "SandboxEnding",
     "SandboxLimits",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import json
 import os
 import socket
@@ -344,3 +345,86 @@ async def test_a_missing_layer_refuses_before_the_argv_runs(tmp_path: Path):
     with pytest.raises(SandboxRefusal) as absent:
         await missing.run("pass\n", stdout_max_bytes=16)
     assert absent.value.code == "SANDBOX_ARGV_INVALID"
+
+
+_RANDOM = r"""
+import os
+
+drawn = os.urandom(32)
+with open("/dev/urandom", "rb") as device:
+    read = device.read(32)
+try:
+    open("/dev/urandom", "wb").close()
+except OSError as exc:
+    write = type(exc).__name__
+else:
+    write = "reached"
+print(len(drawn), len(read), len(set(drawn + read)) > 1, write)
+"""
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
+async def test_the_started_sandbox_draws_random_bytes(tmp_path: Path):
+    outcome = await _sandbox(tmp_path, None).run(_RANDOM, stdout_max_bytes=1024)
+
+    assert (outcome.ending, outcome.exit_code) == ("exited", 0)
+    assert outcome.stdout == b"32 32 True PermissionError\n"
+    assert probe_layers(work_root=tmp_path) == ()
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
+async def test_nothing_of_dev_but_the_random_device_is_in_view(tmp_path: Path):
+    names = sorted(os.listdir("/dev"))
+    assert {"null", "zero", "urandom"} <= set(names)
+    # ``stat`` sees the mount view itself; Landlock does not restrict it.
+    script = (
+        "import json, os\n"
+        f"names = {[*names, 'random', 'shm', 'pts']!r}\n"
+        "print(json.dumps(sorted({n for n in names if os.path.lexists('/dev/' + n)})))\n"
+    )
+    outcome = await _sandbox(tmp_path, None).run(script, stdout_max_bytes=65536)
+
+    assert (outcome.ending, outcome.exit_code) == ("exited", 0)
+    assert json.loads(outcome.stdout) == ["urandom"]
+
+
+# Stand-in launchers that stop before the script, each with its own stderr.
+_SAYS = "sys.stderr.write('first line\\nlauncher: no namespace here\\n\\n')\nraise SystemExit(1)\n"
+_FATAL = (
+    "sys.stderr.write('Fatal Python error: no random numbers\\n'\n"
+    "                 'Python runtime state: preinitialized\\n\\n')\n"
+    "raise SystemExit(1)\n"
+)
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R103")
+async def test_a_refusal_names_the_last_error_line_of_the_child(tmp_path: Path):
+    work = tmp_path / "work"
+    work.mkdir()
+    for name, body, line in (
+        ("says", _SAYS, "launcher: no namespace here"),
+        ("fatal", _FATAL, "Fatal Python error: no random numbers"),
+        ("silent", _FAILING, ""),
+    ):
+        tool = _launcher(tmp_path, name, body)
+        expected = "SANDBOX_CAPABILITY_MISSING: netns" + (f": {line}" if line else "")
+        probe = functools.partial(probe_layers, tool, work_root=work)
+        # A run whose own child stops, and a run the readiness probe refuses.
+        for chosen in (tuple, probe):
+            sandbox = _sandbox(work, None, probe=chosen, namespace_tool=tool)
+            with pytest.raises(SandboxRefusal) as refused:
+                await sandbox.run("pass\n", stdout_max_bytes=16)
+            assert str(refused.value) == expected
+            assert (refused.value.layers, refused.value.detail) == (("netns",), line)
+
+    # The child's own check names itself, and the script's stderr is discarded.
+    shared = _launcher(tmp_path, "shared", _SHARED)
+    with pytest.raises(SandboxRefusal) as refused:
+        await _sandbox(work, None, probe=tuple, namespace_tool=shared).run(
+            "pass\n", stdout_max_bytes=16
+        )
+    assert refused.value.detail == "netns: the host network namespace is shared"
+    noisy = "import sys\nsys.stderr.write('x' * 1_000_000)\nraise SystemExit(3)\n"
+    outcome = await _sandbox(work, None).run(noisy, stdout_max_bytes=16)
+    assert (outcome.ending, outcome.exit_code, outcome.stdout) == ("exited", 3, b"")
+    assert list(work.iterdir()) == []
