@@ -186,3 +186,13 @@
 - [ ] T094 [US1] MERISTEM-RUN-R022.11 run attended and unattended targets inside a received session and issue no lifecycle command; bind `tests/test_computer_use_loop.py::test_a_personal_host_gets_no_lifecycle_command` (planned).
 - [ ] T095 [US1] MERISTEM-RUN-R022.12 stop on the person, the session end, the scope and the secure field, and stop the session on cancel; bind `tests/test_computer_use_loop.py::test_human_control_suspends_and_a_session_end_stops_the_task` (planned).
 - [ ] T096 [US1] MERISTEM-RUN-R022.13 map each step record to its public form before an event, a span, a result or a checkpoint; bind `tests/test_computer_use_loop.py::test_marker_text_never_leaves_the_run_memory` (planned).
+- [ ] T097 [US1] MERISTEM-RUN-R022.14 Read a streamed instruction.
+  - Files: new: `meristem/graph/streamed_instruction.py`, new: `tests/graph/test_streamed_instruction.py`.
+  - Outcome: The test must stream two instructions, begin the first before the second is complete, and change the second.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/graph/test_streamed_instruction.py::test_a_complete_instruction_begins_before_the_end -q`.
+- [ ] T098 [US1] MERISTEM-RUN-R028 Apply the setting.
+  - Files: new: `tests/graph/test_reasoning_setting.py`.
+  - Outcome: The test must run two steps with a stand-in transport, one with its own setting, and search all events for a marked reasoning text.
+  - Refusal triggers: REASONING_SETTING_REJECTED.
+  - Accept: `pytest tests/graph/test_reasoning_setting.py::test_a_step_uses_its_own_setting_or_that_of_the_run -q`.

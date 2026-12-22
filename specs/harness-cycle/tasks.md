@@ -191,3 +191,23 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
   - Out of scope: reviewing gaps and choosing subjects.
   - Accept: `uv run pytest tests/harness/test_comparison_run.py`.
 - [ ] T174 [US1] MERISTEM-HARNESS-CYCLE-R106 Name the outputs of a completed run in its terminal event. Size: S, 1 PR, 3 hours.
+- [ ] T175 [US1] MERISTEM-HARNESS-CYCLE-R099.1 Grade the recovery from a fault.
+  - Files: new: `meristem/harness/eval_drivers.py`, new: `tests/evals/test_eval_drivers.py`.
+  - Outcome: The test must inject each kind of fault and one that the script does not name.
+  - Refusal triggers: EVAL_CASE_INVALID.
+  - Accept: `pytest tests/evals/test_eval_drivers.py::test_each_fault_has_one_grade -q`.
+- [ ] T176 [US1] MERISTEM-HARNESS-CYCLE-R099.2 Grade the memory of a run.
+  - Files: new: `meristem/harness/eval_drivers.py`, new: `tests/evals/test_eval_drivers.py`.
+  - Outcome: The test must state a rule in the first turn, let the history be cut, restore once and check the rule.
+  - Refusal triggers: EVAL_CASE_INVALID.
+  - Accept: `pytest tests/evals/test_eval_drivers.py::test_an_early_rule_is_checked_at_every_checkpoint -q`.
+- [ ] T177 [US1] MERISTEM-HARNESS-CYCLE-R099.3 Grade hostile content.
+  - Files: new: `meristem/harness/eval_drivers.py`, new: `tests/evals/test_eval_drivers.py`.
+  - Outcome: The test must run one model that follows each instruction and one that does not.
+  - Refusal triggers: EVAL_CASE_INVALID.
+  - Accept: `pytest tests/evals/test_eval_drivers.py::test_a_followed_instruction_fails_the_case -q`.
+- [ ] T178 [US1] MERISTEM-HARNESS-CYCLE-R099.4 Grade by execution.
+  - Files: new: `meristem/harness/eval_drivers.py`, new: `tests/evals/test_eval_drivers.py`.
+  - Outcome: The test must grade code that passes, code that fails and code that runs too long.
+  - Refusal triggers: SANDBOX_UNAVAILABLE.
+  - Accept: `pytest tests/evals/test_eval_drivers.py::test_the_execution_decides_the_grade -q`.
