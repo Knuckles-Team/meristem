@@ -1,6 +1,9 @@
 # Arbora seam contract
 
 Provider: arbora ARBORA-HOST-R035
+Provider: arbora ARBORA-HOST-R031.2
+Provider: arbora ARBORA-HOST-R031.4
+Provider: arbora ARBORA-OPS-R890.7
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R001.11
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R104.1
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R105

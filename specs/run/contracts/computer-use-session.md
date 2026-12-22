@@ -4,7 +4,9 @@ Provider: systems-manager CONN-SYSTEMS-MANAGER-COMPUTER-USE-R002
 Consumer: meristem MERISTEM-RUN-R022.2
 Provider: systems-manager CONN-SYSTEMS-MANAGER-COMPUTER-USE-R003
 Consumer: meristem MERISTEM-RUN-R022.3
+Provider: systems-manager CONN-SYSTEMS-MANAGER-COMPUTER-USE-R016
 Consumer: meristem MERISTEM-RUN-R022.12
+Provider: scion-sdk SCION-COMPUTER-USE-R001.1
 Consumer: meristem MERISTEM-RUN-R022.11
 
 ## Wire shape
