@@ -211,3 +211,8 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
   - Outcome: The test must grade code that passes, code that fails and code that runs too long.
   - Refusal triggers: SANDBOX_UNAVAILABLE.
   - Accept: `pytest tests/evals/test_eval_drivers.py::test_the_execution_decides_the_grade -q`.
+- [ ] T179 [US1] MERISTEM-HARNESS-CYCLE-R103.1 Start from the prepared state.
+  - Files: new: `tests/test_prepared_sandbox.py`.
+  - Outcome: The test must start three scripts that write the same file, one that fails, one that passes its time limit, and run on a host without the copy.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/test_prepared_sandbox.py::test_no_script_sees_another -q`.
