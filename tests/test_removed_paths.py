@@ -108,6 +108,7 @@ def _stub_ports(sink: list) -> host_ports.HostPorts:
         "checkpoint_store",
     ):
         setattr(ports, name, _keepalive)
+    ports.tool_scope = contextlib.nullcontext
     return ports
 
 

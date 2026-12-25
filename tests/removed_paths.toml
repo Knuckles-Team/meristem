@@ -180,3 +180,6 @@ field = "sandbox_processes"
 
 [[added]]
 field = "liveness_wait"
+
+[[added]]
+field = "tool_scope"

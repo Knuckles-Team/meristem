@@ -28,12 +28,11 @@ from meristem.host_ports import (
 )
 
 from .metrics import RunMetrics
+from .run_clock import DEFAULT_MAX_HELD_SECONDS, ToolWork
 
 if TYPE_CHECKING:
     from meristem.harness.client_capabilities import ClientToolLimits
     from meristem.harness.run_lifecycle import RunLifecycle
-
-    from .run_clock import ToolWork
 
 #: The closed refusal reasons of both in-run machines, matching the medulla
 #: ``TransitionRefused`` record (MEDULLA-ORCH-VOCAB-R811.4).
@@ -294,12 +293,16 @@ class RunBudget:
     reads its candidate budget k from it and abstains below two.
     ``max_concurrent_requests`` caps concurrent model calls on dependency and
     recursive paths; waiting parents do not hold these permits.
+    ``max_held_seconds`` bounds the time in which the run only waits for the host, for a
+    place at the model above all; ``timeout_seconds`` counts the time in which it works.
+    An approval step has its own time limit instead.
     """
 
     request_limit: int | None = DEFAULT_REQUEST_LIMIT
     tool_calls_limit: int | None = None
     total_tokens_limit: int | None = None
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
+    max_held_seconds: float = DEFAULT_MAX_HELD_SECONDS
     candidate_slots: int | None = None
     candidate_slots_min: int | None = None
     max_attachment_bytes: int = 1_048_576

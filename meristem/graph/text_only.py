@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+from collections.abc import Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -20,6 +21,8 @@ from pydantic_ai.messages import (
     UserPromptPart,
 )
 from pydantic_ai.models.wrapper import WrapperModel
+
+from .run_clock import place_of
 
 
 def _require(condition: bool) -> None:
@@ -34,7 +37,7 @@ def validate_text_plan(plan: Any) -> None:
     from .state import HarnessConfig, RunBudget, RunPlan, StopRule
 
     _require(type(plan) is RunPlan)
-    _require(type(plan.model) is OpenAIChatModel)
+    _require(type(place_of(plan.model)[0]) is OpenAIChatModel)
     _require(type(plan.harness) is HarnessConfig and type(plan.budget) is RunBudget)
     _require(type(plan.stop) is StopRule)
     _require(plan.execution_constraint == "text-only")
@@ -82,7 +85,9 @@ def _settings(value: Any, ceiling: int, *, required: bool = False) -> None:
 class TextOnlyModel(WrapperModel):
     """Check the exact resolved provider and effective request before dispatch."""
 
-    def __init__(self, model: Any, plan: Any, *, deadline: float | None) -> None:
+    def __init__(
+        self, model: Any, plan: Any, *, deadline: Callable[[], float] | None
+    ) -> None:
         from pydantic_ai.models.openai import OpenAIChatModel
 
         validate_text_plan(plan)
@@ -90,9 +95,9 @@ class TextOnlyModel(WrapperModel):
         super().__init__(model)
         self._timeout = plan.budget.timeout_seconds
         self._ceiling = plan.budget.total_tokens_limit
-        _require(type(deadline) in (int, float))
+        _require(deadline is not None)
         assert deadline is not None
-        _require(math.isfinite(deadline))
+        _require(math.isfinite(deadline()))
         self._deadline = deadline
         self._check_provider()
 
@@ -131,7 +136,7 @@ class TextOnlyModel(WrapperModel):
         task = asyncio.current_task()
         if task is not None and task.cancelling():
             raise asyncio.CancelledError
-        if asyncio.get_running_loop().time() >= self._deadline:
+        if asyncio.get_running_loop().time() >= self._deadline():
             raise TimeoutError
 
     async def request(

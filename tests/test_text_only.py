@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from dataclasses import replace
 
 import httpx
@@ -19,6 +20,7 @@ from meristem.graph import (
     RunStatus,
     StopRule,
 )
+from meristem.graph.run_clock import PlacedModel
 from meristem.graph.state import HarnessConfig
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R001.13.1")
@@ -115,6 +117,30 @@ async def test_real_text_loop_without_inherited_hooks(monkeypatch):
         assert not client.is_closed()
         assert len(calls) == 1 and "tools" not in calls[0]
         assert calls[0].get("max_completion_tokens", calls[0].get("max_tokens")) == 10
+    finally:
+        await client.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.spec("MERISTEM-RUN-R029")
+async def test_a_text_only_run_waits_for_its_place_without_losing_time():
+    client, calls, plan = fixture(timeout=0.2)
+    taken = []
+
+    @asynccontextmanager
+    async def place():
+        await asyncio.sleep(0.4)
+        taken.append(len(calls))
+        yield
+
+    budget = replace(plan.budget, timeout_seconds=0.2)
+    plan = replace(plan, model=PlacedModel(plan.model, place), budget=budget)
+    try:
+        result = await AgentRunExecutor(ports=support.PORTS).execute_text_only(
+            support.request(task="hello"), plan=plan
+        )
+        assert result.status is RunStatus.COMPLETED and result.output == "hello"
+        assert taken == [0] and len(calls) == 1
     finally:
         await client.close()
 

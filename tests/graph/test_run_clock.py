@@ -13,6 +13,7 @@ from pydantic_ai import Agent, FunctionToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
+from meristem.graph import dependency
 from meristem.graph.budget import LiveSharedBudget
 from meristem.graph.executor import iterate_run
 from meristem.graph.run_clock import PlacedModel, RunClock
@@ -196,13 +197,123 @@ async def test_a_call_outside_of_a_run_takes_a_place_too() -> None:
 
 async def test_the_held_time_is_that_in_which_nothing_worked() -> None:
     clock = RunClock()
-    with clock.waiting():
-        await asyncio.sleep(0.05)
-        with clock.working():
-            held = clock.held_s
+    async with clock.limited(asyncio.timeout(5)):
+        with clock.waiting():
             await asyncio.sleep(0.05)
-            assert clock.held_s == held
-    assert 0.04 < clock.held_s < 0.09
+            with clock.task():
+                held = clock.held_s
+                await asyncio.sleep(0.05)
+                assert clock.held_s == held
+        assert 0.04 < clock.held_s < 0.09
+
+
+async def test_a_place_that_is_never_given_ends_the_run_with_its_own_reason() -> None:
+    model, host = _model(60)
+    plan = _plan(model)
+    plan = replace(plan, budget=replace(plan.budget, max_held_seconds=LIMIT))
+    began = now()
+    last = await _run(plan)
+    assert last["result"]["error"] == "budget: run waited too long"
+    assert LIMIT <= now() - began < LIMIT * 3 and host.taken == 0
+
+
+async def test_all_the_waiting_of_a_run_has_one_bound() -> None:
+    held = LIMIT
+    model, _ = _model(LIMIT * 0.7, LIMIT * 0.7, tool="tick")
+    tools: FunctionToolset[Any] = FunctionToolset()
+
+    @tools.tool_plain
+    async def tick() -> str:
+        return "tock"
+
+    plan = _plan(model, toolsets=(tools,))
+    plan = replace(plan, budget=replace(plan.budget, max_held_seconds=held))
+    assert (await _run(plan))["result"]["error"] == "budget: run waited too long"
+
+
+async def test_a_parallel_plan_that_only_waits_ends_with_the_same_reason() -> None:
+    plan = _parallel(_model(60, 60)[0])
+    plan = replace(plan, budget=replace(plan.budget, max_held_seconds=LIMIT))
+    assert (await _run(plan))["result"]["error"] == "budget: run waited too long"
+
+
+async def test_an_approval_whose_host_never_answers_ends_after_its_own_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(dependency, "APPROVAL_MARGIN_S", 0.05)
+
+    async def nobody(*_args: Any) -> ApprovalOutcome:
+        await asyncio.sleep(60)
+        raise AssertionError
+
+    task = RunTask("a", approval={"approver_role": "lead", "timeout_s": 1})
+    graph = DependencyPlan((task,), "a", 1, "plan:clock")
+    # The approval may take longer than the run may wait for a place.
+    budget = RunBudget(timeout_seconds=LIMIT, max_held_seconds=LIMIT)
+    plan = RunPlan(model=_model()[0], dependency_plan=graph, budget=budget)
+    began = now()
+    last = await _run(plan, HostPorts(approval=nobody))
+    assert "without an answer of its host" in str(last), last
+    assert now() - began > 1
+
+
+async def test_the_shared_deadline_counts_for_a_run_that_waited_beside_a_working_one() -> (
+    None
+):
+    waits, works = _model(LIMIT / 2, answers=5)[0], _model(answers=5)[0]
+    budget = RunBudget(timeout_seconds=LIMIT, max_concurrent_requests=4)
+    shared = LiveSharedBudget(budget, deadline=now() + LIMIT)
+    ends: dict[str, float] = {}
+
+    async def one(name: str, model: Any) -> None:
+        plan = replace(_plan(model), budget=budget)
+        run = iterate_run(RunRequest(task="t"), plan=plan, shared_execution=shared)
+        async for _event in run:
+            pass
+        ends[name] = now()
+
+    began = now()
+    await asyncio.gather(one("waits", waits), one("works", works))
+    assert ends["works"] - began < LIMIT * 1.4
+    # Its own time would last LIMIT / 2 longer; the shared one did not move.
+    assert ends["waits"] - began < LIMIT * 1.4
+
+
+async def test_work_beside_a_waiting_task_that_is_no_request_and_no_tool_counts() -> (
+    None
+):
+    async def decide(*_args: Any, **_kwargs: Any) -> Any:
+        await asyncio.sleep(5)
+
+    tasks = (
+        RunTask("a", "a"),
+        RunTask("d", decision={"decision_iri": "urn:dmn:x", "inputs": []}),
+        RunTask("c", "c", ("a", "d")),
+    )
+    graph = DependencyPlan(tasks, "c", 2, "plan:clock")
+    budget = RunBudget(timeout_seconds=LIMIT, max_concurrent_requests=2)
+    plan = RunPlan(model=_model(3)[0], dependency_plan=graph, budget=budget)
+    began = now()
+    last = await _run(plan, HostPorts(decision=decide))
+    assert last["result"]["error"] == TIMED_OUT, last
+    assert now() - began < LIMIT * 3
+
+
+async def test_a_wait_that_outlives_its_run_changes_nothing() -> None:
+    clock = RunClock()
+    waits = clock.waiting()
+    async with clock.limited(asyncio.timeout(LIMIT)):
+        waits.__enter__()
+    waits.__exit__(None, None, None)
+
+    clock = RunClock()
+    with pytest.raises(TimeoutError):
+        async with clock.limited(asyncio.timeout(0.01)):
+            try:
+                await asyncio.sleep(1)
+            finally:
+                with clock.waiting():
+                    await asyncio.sleep(0)
 
 
 # --- a run that starts other runs from its tool ---

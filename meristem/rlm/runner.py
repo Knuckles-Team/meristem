@@ -29,7 +29,13 @@ from meristem.graph.live_events import (
     emit_lineage_event,
     lineage_relationship,
 )
-from meristem.graph.run_clock import ClockedModel, RunClock, place_of
+from meristem.graph.run_clock import (
+    DEFAULT_MAX_HELD_SECONDS,
+    ClockedModel,
+    ClockedTools,
+    RunClock,
+    place_of,
+)
 from meristem.graph.state import RunBudget, RunEvent, RunRequest, RunStatus, transition
 from meristem.harness.conversation_history import read_recursive_run_history
 from meristem.harness.run_lifecycle import ConsumerRefused
@@ -58,6 +64,7 @@ class RLMConfig:
     request_limit: int = 50
     total_tokens_limit: int | None = None
     timeout_seconds: float = 600.0
+    max_held_seconds: float = DEFAULT_MAX_HELD_SECONDS
     max_concurrent_requests: int = 4
     tool_calls_limit: int | None = 50
 
@@ -158,7 +165,7 @@ def _agent(
         output_type=output_type,
         deps_type=_Env,
         instructions=ROOT_INSTRUCTIONS,
-        capabilities=[budget],
+        capabilities=[budget, ClockedTools(clock)],
     )
 
     @agent.tool
@@ -344,6 +351,7 @@ async def _config_from_host(task: str, ports: HostPorts) -> RLMConfig:
         else plan.budget.request_limit,
         total_tokens_limit=plan.budget.total_tokens_limit,
         timeout_seconds=plan.budget.timeout_seconds,
+        max_held_seconds=plan.budget.max_held_seconds,
         max_concurrent_requests=plan.budget.max_concurrent_requests,
         tool_calls_limit=50
         if plan.budget.tool_calls_limit is None
@@ -432,6 +440,7 @@ async def run_rlm(
             config=cfg,
             budget=budget,
             ports=ports,
+            clock=RunClock(max_held_s=cfg.max_held_seconds),
             lineage=lineage,
             child_identity_provider=child_identity_provider,
             document_id=document_id,

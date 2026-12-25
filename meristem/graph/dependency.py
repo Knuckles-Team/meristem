@@ -160,6 +160,8 @@ class _ToolExecution:
 
 #: Seconds an approval waits when the received step carries no timeout.
 DEFAULT_APPROVAL_TIMEOUT_S = 86_400
+#: How much later than its time limit the host may still say how an approval ended.
+APPROVAL_MARGIN_S = 60
 
 _BRANCH_KINDS = ("exclusive", "inclusive", "parallel")
 _CONTROL_KEYS = (
@@ -344,14 +346,20 @@ async def _await_approval(
         timeout_s=timeout_s,
     )
     try:
-        with clock.waiting():
-            outcome = await approval_waiter(
-                run_id, task.task_id, role, timeout_s, plan_ref
-            )
+        with clock.waiting(bounded=True):
+            async with asyncio.timeout(timeout_s + APPROVAL_MARGIN_S) as latest:
+                outcome = await approval_waiter(
+                    run_id, task.task_id, role, timeout_s, plan_ref
+                )
     except asyncio.CancelledError:
         notify("approval_wait_ended", task.task_id, outcome="cancelled")
         raise
     except Exception as exc:  # noqa: BLE001 - host port owns failure details
+        if latest.expired():
+            notify("approval_wait_ended", task.task_id, outcome="timeout")
+            raise ApprovalTimedOut(
+                f"approval {task.task_id!r} timed out without an answer of its host"
+            ) from exc
         notify("approval_wait_ended", task.task_id, outcome="failed")
         raise RuntimeError("approval waiter failed") from exc
     notify("approval_wait_ended", task.task_id, outcome=outcome.verdict)
@@ -1456,6 +1464,7 @@ async def _execute_dependency_plan(
             publisher=event_publisher,
             child_records=child_records,
             step=task_step,
+            clock=clock,
             event_fields={"task_id": task.task_id},
             after_result=after_prompt,
             deps=deps,
@@ -1557,6 +1566,10 @@ async def _execute_dependency_plan(
                 return (key, *await flush_tool_terminals())
         return (key,)
 
+    async def counted(task: RunTask) -> Any:
+        with clock.task():
+            return await execute(task)
+
     def make_ready(key: str) -> None:
         task_state[key] = transition_task(
             task_state[key], TaskEvent.DEPS_MET, {"all_parents_done": True}
@@ -1646,13 +1659,14 @@ async def _execute_dependency_plan(
                 if node.approval is not None:
                     waiting.add(node.task_id)
                 active[node.task_id] = asyncio.create_task(
-                    execute(node), name=f"run:{state.run_id}:task:{node.task_id}"
+                    counted(node), name=f"run:{state.run_id}:task:{node.task_id}"
                 )
                 event("task_started", node.task_id, status="running")
                 await progress({node.task_id: "in_progress"})
-            done, _ = await asyncio.wait(
-                active.values(), return_when=asyncio.FIRST_COMPLETED
-            )
+            with clock.waiting():
+                done, _ = await asyncio.wait(
+                    active.values(), return_when=asyncio.FIRST_COMPLETED
+                )
             for key in sorted(
                 (key for key, task in active.items() if task in done),
                 key=order.__getitem__,

@@ -8,6 +8,7 @@ before allowing the model run to continue.
 from __future__ import annotations
 
 from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
@@ -23,6 +24,8 @@ from pydantic_ai.messages import (
 from pydantic_core import to_jsonable_python
 
 from meristem.host_ports import DurableRunEventPublisher, HostPorts
+
+from .run_clock import RunClock
 
 
 class LineageIdentityError(ValueError):
@@ -225,6 +228,7 @@ async def run_step(
     after_result: Callable[[Any], Awaitable[None]] | None = None,
     event_fields: Mapping[str, Any] | None = None,
     child_records: Any = None,
+    clock: RunClock | None = None,
     **kwargs: Any,
 ) -> Any:
     """Run exactly once, awaiting durable publication of each public event.
@@ -247,24 +251,28 @@ async def run_step(
 
     fields = dict(event_fields or {})
     counter = [0]
+    # Beside tools that wait, the publication of an event is work of the run.
+    publishing = nullcontext if clock is None else clock.task
 
     async def receive(context: Any, events: AsyncIterable[Any]) -> None:
         async def projected_events() -> AsyncIterable[Any]:
             async for event in events:
                 if child_records is not None:
                     counter[0] += 1
-                    await child_records.publish_native(
-                        event, source_event=f"step:{step}:event:{counter[0]}"
-                    )
+                    with publishing():
+                        await child_records.publish_native(
+                            event, source_event=f"step:{step}:event:{counter[0]}"
+                        )
                     yield event
                     continue
                 projected = _projection(event)
                 if publisher is not None and projected is not None:
                     kind, content = projected
                     try:
-                        await publisher.publish(
-                            kind, {"step": step, **fields, **content}
-                        )
+                        with publishing():
+                            await publisher.publish(
+                                kind, {"step": step, **fields, **content}
+                            )
                     except Exception as exc:
                         raise RuntimeError(
                             "durable run event publication failed"

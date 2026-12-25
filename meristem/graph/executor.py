@@ -52,7 +52,14 @@ from .dependency import (
 from .live_events import run_step
 from .media import MediaAdmission, apply_policy, reserve_images, resolve_refs
 from .metrics import MeasuredModel, RunMetrics
-from .run_clock import ClockedModel, ClockedTools, RunClock, place_of
+from .run_clock import (
+    WAITED_TOO_LONG,
+    ClockedModel,
+    ClockedTools,
+    RunClock,
+    WaitedTooLong,
+    place_of,
+)
 from .state import (
     GraphDeps,
     GraphState,
@@ -112,7 +119,6 @@ def build_agent(
     ports: host_ports.HostPorts | None = None,
     metrics: RunMetrics | None = None,
     shared_budget: SharedBudget | None = None,
-    deadline: float | None = None,
     active_input: Any = None,
     clock: RunClock | None = None,
 ) -> Agent[GraphDeps, Any]:
@@ -141,11 +147,12 @@ def build_agent(
     model = (
         ports.resolve_model(plan.model) if isinstance(plan.model, str) else plan.model
     )
-    if plan.execution_constraint == "text-only":
-        model = TextOnlyModel(model, plan, deadline=deadline)
-        capabilities.append(TextOnlyResponseFence(model))
     # The time of a request is measured from its place on.
     model, place = place_of(model) if clock is not None else (model, None)
+    if plan.execution_constraint == "text-only":
+        deadline = None if clock is None else clock.deadline
+        model = TextOnlyModel(model, plan, deadline=deadline)
+        capabilities.append(TextOnlyResponseFence(model))
     if metrics is not None:
         model = MeasuredModel(model, metrics)
     if clock is not None:
@@ -288,7 +295,8 @@ async def iterate_run(
         assert stream_observer is not None
         async for event in events:
             try:
-                await stream_observer(event)
+                with clock.task():
+                    await stream_observer(event)
             except Exception:
                 raise RuntimeError("model stream observer failed") from None
 
@@ -569,6 +577,7 @@ async def iterate_run(
                         shared_execution.clock if shared_execution else None,
                         request.outer,
                         request.ports.tool_scope,
+                        max_held_s=run_plan.budget.max_held_seconds,
                     )
                     if checkpoint is not None:
                         checkpoint.clock = clock
@@ -577,7 +586,10 @@ async def iterate_run(
                         if shared_execution is not None
                         else asyncio.timeout(run_plan.budget.timeout_seconds - elapsed)
                     )
-                    async with clock.limited(timeout_scope) as timeout:
+                    async with clock.limited(
+                        timeout_scope,
+                        within=shared_execution,
+                    ) as timeout:
                         async with (
                             (
                                 no_host_scope()
@@ -660,7 +672,6 @@ async def iterate_run(
                                 ports=request.ports,
                                 metrics=state.metrics,
                                 shared_budget=shared_budget,
-                                deadline=timeout.when(),
                                 active_input=active_input,
                                 clock=clock,
                             )
@@ -669,30 +680,30 @@ async def iterate_run(
                                 # Setup uses this same absolute deadline. Once
                                 # setup finishes, the driver owns it, not the
                                 # paused viewer.
-                                deadline = timeout.when()
-                                timeout.reschedule(None)
-                                async with aclosing(
-                                    iterate_dependency_plan(
-                                        agent,
-                                        run_plan,
-                                        state,
-                                        cfg,
-                                        attachments,
-                                        shared_budget,
-                                        emit,
-                                        deadline=deadline,
-                                        clock=clock,
-                                        tool_caller=tool_caller,
-                                        decision_port=decision_port,
-                                        approval_waiter=approval_waiter,
-                                        checkpoint=checkpoint,
-                                        event_publisher=event_publisher,
-                                        child_records=child_records,
-                                        scaffold_publisher=publisher,
-                                    )
-                                ) as execution:
-                                    async for event in execution:
-                                        yield event
+                                deadline = clock.hand_over(timeout)
+                                with clock.waiting():
+                                    async with aclosing(
+                                        iterate_dependency_plan(
+                                            agent,
+                                            run_plan,
+                                            state,
+                                            cfg,
+                                            attachments,
+                                            shared_budget,
+                                            emit,
+                                            deadline=deadline,
+                                            clock=clock,
+                                            tool_caller=tool_caller,
+                                            decision_port=decision_port,
+                                            approval_waiter=approval_waiter,
+                                            checkpoint=checkpoint,
+                                            event_publisher=event_publisher,
+                                            child_records=child_records,
+                                            scaffold_publisher=publisher,
+                                        )
+                                    ) as execution:
+                                        async for event in execution:
+                                            yield event
                             for index, prompt in enumerate(steps):
                                 if index < state.step:
                                     continue
@@ -760,6 +771,7 @@ async def iterate_run(
                                         else None,
                                         after_result=after_result,
                                         child_records=child_records,
+                                        clock=clock,
                                         deps=deps,
                                         message_history=history,
                                         usage_limits=limits,
@@ -793,10 +805,11 @@ async def iterate_run(
         if state.status is RunStatus.RUNNING:
             state.status = transition(state.status, RunEvent.STOP_BUDGET)
         state.error = f"budget: {exc}"
-    except TimeoutError:
+    except TimeoutError as exc:
         if state.status is RunStatus.RUNNING:
             state.status = transition(state.status, RunEvent.STOP_BUDGET)
-        state.error = "budget: run timed out"
+        waited = isinstance(exc, WaitedTooLong)
+        state.error = WAITED_TOO_LONG if waited else "budget: run timed out"
     except (asyncio.CancelledError, GeneratorExit):
         if not state.status.is_terminal:
             state.status = transition(state.status, RunEvent.CANCEL)
