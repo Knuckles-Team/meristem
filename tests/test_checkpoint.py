@@ -114,6 +114,19 @@ async def test_a_restored_run_has_only_the_rest_of_its_waiting_time():
     assert result.error == "budget: run waited too long"
 
 
+@pytest.mark.spec("MERISTEM-RUN-R030")
+async def test_a_cut_off_step_is_not_stored_as_completed():
+    port = HostCheckpoint()
+    request, plan, _ = setup(port)
+
+    async def cut(_messages, _info):
+        return ModelResponse(parts=[TextPart("a part")], finish_reason="length")
+
+    result = await run(request, plan=replace(plan, model=FunctionModel(cut)))
+    assert result.status is RunStatus.STOPPED_BUDGET
+    assert "completed" not in port.phases
+
+
 @pytest.mark.spec("MERISTEM-RUN-R007")
 async def test_restart_restores_messages_and_skips_completed_model_step():
     port = HostCheckpoint()

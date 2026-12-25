@@ -201,3 +201,8 @@
   - Outcome: A run that waits longer than its limit must still end well, and one that hangs must end at its limit.
   - Refusal triggers: none.
   - Accept: `pytest tests/graph/test_run_clock.py -q`.
+- [x] T100 [US1] MERISTEM-RUN-R030 Never hand out an answer that the model cut off.
+  - Files: new: `tests/graph/test_answer_cut_off.py`; edits: `meristem/graph/live_events.py`, `meristem/rlm/runner.py`.
+  - Outcome: A run whose last answer is only a part must end as stopped, without a result.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/graph/test_answer_cut_off.py -q`.

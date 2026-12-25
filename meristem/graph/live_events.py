@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     FunctionToolCallEvent,
     FunctionToolResultEvent,
@@ -218,6 +219,24 @@ def _projection(event: Any) -> tuple[str, dict[str, Any]] | None:
     return None
 
 
+class AnswerCutOff(UsageLimitExceeded):
+    """The model's answer ended at its length limit, so it is only a part of one."""
+
+    def __init__(self) -> None:
+        super().__init__("the answer of the model was cut off at its length limit")
+
+
+def whole(result: Any) -> Any:
+    """``result`` of one agent run, when the last answer of the model is a whole one.
+
+    Raises:
+        AnswerCutOff: the model stopped at its length limit; no step may build on that.
+    """
+    if result.response.finish_reason == "length":
+        raise AnswerCutOff
+    return result
+
+
 async def run_step(
     agent: Any,
     prompt: str | list[Any],
@@ -244,7 +263,7 @@ async def run_step(
     results or reasoning are published (MERISTEM-RUN-R001.17).
     """
     if publisher is None and stream_observer is None and child_records is None:
-        result = await agent.run(prompt, **kwargs)
+        result = whole(await agent.run(prompt, **kwargs))
         if after_result is not None:
             await after_result(result)
         return result
@@ -285,10 +304,12 @@ async def run_step(
             async for _ in projected_events():
                 pass
 
-    result = await agent.run(
-        prompt,
-        event_stream_handler=receive,
-        **kwargs,
+    result = whole(
+        await agent.run(
+            prompt,
+            event_stream_handler=receive,
+            **kwargs,
+        )
     )
     if after_result is not None:
         await after_result(result)
@@ -306,6 +327,7 @@ async def run_step(
 
 
 __all__ = [
+    "AnswerCutOff",
     "DurableRunEventPublisher",
     "LineageBinding",
     "LineageIdentityError",
@@ -313,4 +335,5 @@ __all__ = [
     "lineage_event_fields",
     "lineage_relationship",
     "run_step",
+    "whole",
 ]

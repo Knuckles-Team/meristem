@@ -28,6 +28,7 @@ from meristem.graph.live_events import (
     LineageIdentityError,
     emit_lineage_event,
     lineage_relationship,
+    whole,
 )
 from meristem.graph.run_clock import (
     DEFAULT_MAX_HELD_SECONDS,
@@ -149,7 +150,7 @@ def _canonical_digest(value: object) -> str:
 
 async def _model_call(model: Any, prompt: str) -> str:
     """One tool-less model call: the leaf and merge steps of a split."""
-    result = await Agent(model, output_type=str).run(prompt)
+    result = whole(await Agent(model, output_type=str).run(prompt))
     return str(result.output)
 
 
@@ -300,10 +301,9 @@ async def _run_level(task: str, env: _Env, output_type: Any) -> Any:
         request_limit=None,
         tool_calls_limit=env.budget.limits.tool_calls_limit,
     )
-    result = await _agent(
-        env.config, env.depth, output_type, env.budget, env.ports, env.clock
-    ).run(_prompt(task, env), deps=env, usage_limits=limits)
-    return result.output
+    agent = _agent(env.config, env.depth, output_type, env.budget, env.ports, env.clock)
+    result = await agent.run(_prompt(task, env), deps=env, usage_limits=limits)
+    return whole(result).output
 
 
 async def _run_drained(task: str, env: _Env, output_type: Any) -> Any:
