@@ -16,7 +16,7 @@ from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from meristem.graph import dependency
 from meristem.graph.budget import LiveSharedBudget
 from meristem.graph.executor import iterate_run
-from meristem.graph.run_clock import PlacedModel, RunClock
+from meristem.graph.run_clock import PlacedModel, RunClock, ToolWork
 from meristem.graph.state import (
     DependencyPlan,
     RunBudget,
@@ -255,6 +255,78 @@ async def test_an_approval_whose_host_never_answers_ends_after_its_own_time(
     last = await _run(plan, HostPorts(approval=nobody))
     assert "without an answer of its host" in str(last), last
     assert now() - began > 1
+
+
+def _with_approvals(*names: str, model: Any = None, **budget: float) -> Any:
+    """Approval steps beside each other, and one more step where there is a model."""
+    steps = [
+        RunTask(name, approval={"approver_role": "lead", "timeout_s": 5})
+        for name in names
+    ]
+    if model is not None:
+        steps.append(RunTask("m", "m"))
+    last = RunTask("end", "end", tuple(step.task_id for step in steps))
+    graph = DependencyPlan((*steps, last), "end", 3, "plan:clock")
+    return RunPlan(
+        model=model or _model()[0],
+        dependency_plan=graph,
+        budget=RunBudget(timeout_seconds=LIMIT, **budget),
+    )
+
+
+def _person(seconds: float) -> HostPorts:
+    async def answers(*_args: Any) -> ApprovalOutcome:
+        await asyncio.sleep(seconds)
+        return ApprovalOutcome("approve", "ada", 1)
+
+    return HostPorts(approval=answers)
+
+
+async def test_a_place_that_is_never_given_ends_the_run_beside_an_approval() -> None:
+    plan = _with_approvals("a", model=_model(60)[0], max_held_seconds=LIMIT)
+    began = now()
+    last = await _run(plan, _person(3))
+    assert last["result"]["error"] == "budget: run waited too long", last
+    assert now() - began < 1.5
+
+
+async def test_the_time_of_approvals_does_not_count_as_waiting_for_a_place() -> None:
+    plan = _with_approvals("a", "b", max_held_seconds=LIMIT)
+    last = await _run(plan, _person(LONGER))
+    assert last["result"]["error"] is None, last["result"]["error"]
+
+
+async def test_an_operator_can_bound_all_the_time_that_a_run_is_open() -> None:
+    plan = _with_approvals("a", max_open_seconds=LIMIT)
+    began = now()
+    last = await _run(plan, _person(3))
+    assert last["result"]["error"] == "budget: run was open too long", last
+    assert LIMIT <= now() - began < 1.5
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -1, True, "5"])
+@pytest.mark.parametrize("name", ["max_held_seconds", "max_open_seconds"])
+def test_a_time_that_is_no_number_is_refused_before_a_run(
+    name: str, value: Any
+) -> None:
+    for budget in (RunBudget, RLMConfig):
+        with pytest.raises(ValueError, match=f"{name} must be a finite number"):
+            budget(**{name: value})
+
+
+async def test_an_inner_run_in_another_loop_counts_as_work() -> None:
+    """Its clock is that of another thread, so nothing of it can be told."""
+    clock = RunClock()
+    async with clock.limited(asyncio.timeout(5)):
+        with clock.tool():
+            work = ToolWork(clock)
+
+            async def inner() -> None:
+                with RunClock(outer=work).waiting():
+                    await asyncio.sleep(0.1)
+
+            await asyncio.to_thread(asyncio.run, inner())
+        assert clock.held_s == 0
 
 
 async def test_the_shared_deadline_counts_for_a_run_that_waited_beside_a_working_one() -> (

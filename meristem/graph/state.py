@@ -28,7 +28,7 @@ from meristem.host_ports import (
 )
 
 from .metrics import RunMetrics
-from .run_clock import DEFAULT_MAX_HELD_SECONDS, ToolWork
+from .run_clock import DEFAULT_MAX_HELD_SECONDS, ToolWork, require_seconds
 
 if TYPE_CHECKING:
     from meristem.harness.client_capabilities import ClientToolLimits
@@ -295,7 +295,8 @@ class RunBudget:
     recursive paths; waiting parents do not hold these permits.
     ``max_held_seconds`` bounds the time in which the run only waits for the host, for a
     place at the model above all; ``timeout_seconds`` counts the time in which it works.
-    An approval step has its own time limit instead.
+    Each approval step has its own time limit instead, and they add up.
+    ``max_open_seconds`` bounds work, waiting and approvals together; ``None`` is no bound.
     """
 
     request_limit: int | None = DEFAULT_REQUEST_LIMIT
@@ -303,6 +304,7 @@ class RunBudget:
     total_tokens_limit: int | None = None
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
     max_held_seconds: float = DEFAULT_MAX_HELD_SECONDS
+    max_open_seconds: float | None = None
     candidate_slots: int | None = None
     candidate_slots_min: int | None = None
     max_attachment_bytes: int = 1_048_576
@@ -310,6 +312,11 @@ class RunBudget:
     max_concurrent_requests: int = 4
     image_token_cost: int = 1000
     history_token_limit: int | None = None
+
+    def __post_init__(self) -> None:
+        require_seconds("max_held_seconds", self.max_held_seconds)
+        if self.max_open_seconds is not None:
+            require_seconds("max_open_seconds", self.max_open_seconds)
 
 
 @dataclass(frozen=True)

@@ -53,11 +53,12 @@ from .live_events import run_step
 from .media import MediaAdmission, apply_policy, reserve_images, resolve_refs
 from .metrics import MeasuredModel, RunMetrics
 from .run_clock import (
-    WAITED_TOO_LONG,
     ClockedModel,
     ClockedTools,
     RunClock,
-    WaitedTooLong,
+    RunOverdue,
+    Spent,
+    Wait,
     place_of,
 )
 from .state import (
@@ -578,6 +579,10 @@ async def iterate_run(
                         request.outer,
                         request.ports.tool_scope,
                         max_held_s=run_plan.budget.max_held_seconds,
+                        max_open_s=run_plan.budget.max_open_seconds,
+                        spent=checkpoint.spent
+                        if checkpoint is not None and checkpoint.restored
+                        else Spent(open_s=elapsed),
                     )
                     if checkpoint is not None:
                         checkpoint.clock = clock
@@ -681,7 +686,7 @@ async def iterate_run(
                                 # setup finishes, the driver owns it, not the
                                 # paused viewer.
                                 deadline = clock.hand_over(timeout)
-                                with clock.waiting():
+                                with clock.waiting(Wait.TASKS):
                                     async with aclosing(
                                         iterate_dependency_plan(
                                             agent,
@@ -808,8 +813,8 @@ async def iterate_run(
     except TimeoutError as exc:
         if state.status is RunStatus.RUNNING:
             state.status = transition(state.status, RunEvent.STOP_BUDGET)
-        waited = isinstance(exc, WaitedTooLong)
-        state.error = WAITED_TOO_LONG if waited else "budget: run timed out"
+        overdue = isinstance(exc, RunOverdue)
+        state.error = str(exc) if overdue else "budget: run timed out"
     except (asyncio.CancelledError, GeneratorExit):
         if not state.status.is_terminal:
             state.status = transition(state.status, RunEvent.CANCEL)

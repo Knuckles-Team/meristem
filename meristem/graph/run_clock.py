@@ -38,12 +38,16 @@ __all__ = [
     "ClockedModel",
     "DEFAULT_MAX_HELD_SECONDS",
     "ClockedTools",
+    "OPEN_TOO_LONG",
     "PlacedModel",
     "RunClock",
+    "RunOverdue",
+    "Spent",
     "ToolScope",
     "ToolWork",
     "WAITED_TOO_LONG",
-    "WaitedTooLong",
+    "Wait",
+    "require_seconds",
     "place_of",
 ]
 
@@ -58,11 +62,42 @@ Place = Callable[[], AbstractAsyncContextManager[Any]]
 WAITED_TOO_LONG = "budget: run waited too long"
 
 
-class WaitedTooLong(TimeoutError):
-    """The run waited for longer than ``RunBudget.max_held_seconds`` in all."""
+#: And when it was open for longer than its budget allows, whatever it did.
+OPEN_TOO_LONG = "budget: run was open too long"
 
-    def __init__(self) -> None:
-        super().__init__(WAITED_TOO_LONG)
+
+class RunOverdue(TimeoutError):
+    """A bound of the run other than its time to work ended it; the text says which."""
+
+
+def require_seconds(name: str, value: Any) -> None:
+    """Refuse what is no time: the event loop itself fails at a deadline that is no number.
+
+    Raises:
+        ValueError: ``value`` is not a finite number of seconds, zero at least.
+    """
+    number = isinstance(value, int | float) and not isinstance(value, bool)
+    if not (number and math.isfinite(value) and value >= 0):
+        raise ValueError(f"{name} must be a finite number of seconds, zero at least")
+
+
+class Wait(Enum):
+    """What a task waits for."""
+
+    #: A place at the model; the budget of the run bounds it.
+    PLACE = "place"
+    #: A person; the time limit of the step ends it.
+    PERSON = "person"
+    #: Tasks of the same run, which count for themselves.
+    TASKS = "tasks"
+
+
+@dataclass(frozen=True)
+class Spent:
+    """The time that a run used before it was restored."""
+
+    open_s: float = 0.0
+    place_s: float = 0.0
 
 
 class _Hold(Enum):
@@ -70,30 +105,34 @@ class _Hold(Enum):
 
     #: Something of the run works, so its time goes on.
     WORKS = "works"
-    #: Everything only waits; the budget bounds how long that may take.
-    WAITS = "waits"
-    #: Everything only waits, and one of the waits ends by itself.
-    WAITS_BOUNDED = "waits_bounded"
+    #: Nothing works, and something waits for a place.
+    PLACE = "place"
+    #: Everything only waits for persons.
+    PERSON = "person"
 
 
 @dataclass
 class _Part:
-    """What counts at one moment: runs that live, tasks that work, waits that end."""
+    """What counts at one moment: runs that live, tasks that work, and what others wait for."""
 
     live: int = 0
     busy: int = 0
-    bounded: int = 0
+    places: int = 0
+    people: int = 0
 
-    def add(self, live: int, busy: int, bounded: int) -> None:
+    def add(self, live: int, busy: int, places: int, people: int) -> None:
         self.live += live
         self.busy += busy
-        self.bounded += bounded
+        self.places += places
+        self.people += people
 
     @property
     def hold(self) -> _Hold:
         if not self.live or self.busy > 0:
             return _Hold.WORKS
-        return _Hold.WAITS_BOUNDED if self.bounded else _Hold.WAITS
+        # An approval beside it does not make a place that is never given wait on.
+        only_people = self.people and not self.places
+        return _Hold.PERSON if only_people else _Hold.PLACE
 
 
 class SharedTime(Protocol):
@@ -116,23 +155,26 @@ class RunClock:
         tool_scope: ToolScope | None = None,
         *,
         max_held_s: float = DEFAULT_MAX_HELD_SECONDS,
+        max_open_s: float | None = None,
+        spent: Spent | None = None,
     ) -> None:
         """``shared`` is the clock of a budget that several runs have together.
 
         ``outer`` is the tool of another run that started this one. The host has the
-        ``tool_scope`` open around each tool of this run.
+        ``tool_scope`` open around each tool of this run. ``max_open_s`` bounds work and
+        waiting together. ``spent`` is what the run used before it was restored.
         """
         self._shared, self._outer, self._tool_scope = shared, outer, tool_scope
-        self._max_held_s = max_held_s
+        self._max_held_s, self._max_open_s = max_held_s, max_open_s
+        self._spent = spent or Spent()
         self._part = _Part()
         self._hold, self._since = _Hold.WORKS, 0.0
-        #: All waiting, and the part of it that only the budget ends.
-        self._held_s = self._used_s = 0.0
+        #: All waiting, and the part of it that was for a place.
+        self._held_s = self._place_s = 0.0
         self._limits: list[asyncio.Timeout] = []
-        #: The limits that had not ended when the run last turned.
-        self._timed: list[asyncio.Timeout] = []
-        self._over: asyncio.Timeout | None = None
-        self._begun = False
+        #: What it means when a limit ends; empty for the end of the time to work.
+        self._meaning: dict[asyncio.Timeout, str] = {}
+        self._begun: float | None = None
         self._own: float | None = None
         self._within: SharedTime | None = None
         self._groups: Counter[Hashable] = Counter()
@@ -144,6 +186,15 @@ class RunClock:
         """The seconds until now in which every task of the run only waited."""
         going_on = self._hold is not _Hold.WORKS
         return self._held_s + (_now() - self._since if going_on else 0.0)
+
+    def spent(self) -> Spent:
+        """What the run used until now, for a checkpoint."""
+        now = _now()
+        waits = now - self._since if self._hold is _Hold.PLACE else 0.0
+        opened = 0.0 if self._begun is None else now - self._begun
+        return Spent(
+            self._spent.open_s + opened, self._spent.place_s + self._place_s + waits
+        )
 
     def deadline(self) -> float:
         """When the time to work ends, if nothing waits from now on."""
@@ -159,11 +210,12 @@ class RunClock:
         ``within`` is the budget that several runs share, if there is one. The first limit
         of a run is that of the whole run; another one inside of it takes it over.
         """
-        waited = False
+        meaning = ""
         try:
             async with limit:
-                first, self._begun = not self._begun, True
+                first = self._begun is None
                 if first:
+                    self._begun = _now()
                     self._own, self._within = limit.when(), within
                 self._limits.append(limit)
                 with self.task(live=first):
@@ -171,18 +223,19 @@ class RunClock:
                     try:
                         yield limit
                     finally:
-                        waited = self._over is limit
+                        meaning = self._meaning.pop(limit, "")
                         if limit in self._limits:  # else it was handed over
                             self._limits.remove(limit)
         except TimeoutError as exc:
-            if waited:
-                raise WaitedTooLong from exc
+            if meaning:
+                raise RunOverdue(meaning) from exc
             raise
 
     def hand_over(self, limit: asyncio.Timeout) -> float | None:
         """Take ``limit`` off; the next :meth:`limited` block keeps the time of the run."""
         when = limit.when()
         self._limits.remove(limit)
+        self._meaning.pop(limit, None)
         limit.reschedule(None)
         return when
 
@@ -195,9 +248,10 @@ class RunClock:
             yield
 
     @contextmanager
-    def waiting(self, *, bounded: bool = False) -> Generator[None]:
-        """The task only waits in this block; ``bounded`` when the wait ends by itself."""
-        with self._count(busy=-1, bounded=int(bounded)):
+    def waiting(self, wait: Wait = Wait.PLACE) -> Generator[None]:
+        """The task only waits in this block, for what ``wait`` says."""
+        places, people = int(wait is Wait.PLACE), int(wait is Wait.PERSON)
+        with self._count(busy=-1, places=places, people=people):
             yield
 
     @contextmanager
@@ -224,47 +278,57 @@ class RunClock:
                 work.end()
 
     @contextmanager
-    def _count(
-        self, *, live: int = 0, busy: int = 0, bounded: int = 0
-    ) -> Generator[None]:
-        self._change(live=live, busy=busy, bounded=bounded)
+    def _count(self, **counts: int) -> Generator[None]:
+        self._change(**counts)
         try:
             yield
         finally:
-            self._change(live=-live, busy=-busy, bounded=-bounded)
+            self._change(**{name: -count for name, count in counts.items()})
 
-    def _change(self, *, live: int = 0, busy: int = 0, bounded: int = 0) -> None:
+    def _change(
+        self, *, live: int = 0, busy: int = 0, places: int = 0, people: int = 0
+    ) -> None:
         lived = self._part.live > 0
-        self._part.add(live, busy, bounded)
+        self._part.add(live, busy, places, people)
         turned = self._part.hold is not self._hold
         if turned:
             self._turn(self._part.hold)
         if self._outer is not None and (turned or lived != (self._part.live > 0)):
             self._outer.follow(self, self._hold if self._part.live else None)
         if self._shared is not None:
-            self._shared._change(live=live, busy=busy, bounded=bounded)
+            self._shared._change(live=live, busy=busy, places=places, people=people)
 
     def _turn(self, hold: _Hold) -> None:
         now, before = _now(), self._hold
         if before is not _Hold.WORKS:
             self._held_s += now - self._since
-        if before is _Hold.WAITS:
-            self._used_s += now - self._since
-            self._over = next((x for x in self._timed if x.expired()), None)
+        if before is _Hold.PLACE:
+            self._place_s += now - self._since
         self._hold, self._since = hold, now
         self._set_limits()
 
     def _set_limits(self) -> None:
         """Set each limit that has not ended to what holds now."""
+        when, meaning = min(self._end_of_hold(), self._end_of_run())
+        for limit in self._limits:
+            if not limit.expired():
+                self._meaning[limit] = meaning
+                limit.reschedule(None if when == math.inf else when)
+
+    def _end_of_hold(self) -> tuple[float, str]:
+        """When what the run does now has to end, and what that end means."""
         if self._hold is _Hold.WORKS:
-            when = self.deadline()
-        elif self._hold is _Hold.WAITS:
-            when = _now() + self._max_held_s - self._used_s
-        else:
-            when = math.inf
-        self._timed = [limit for limit in self._limits if not limit.expired()]
-        for limit in self._timed:
-            limit.reschedule(None if when == math.inf else when)
+            return self.deadline(), ""
+        if self._hold is _Hold.PERSON:
+            return math.inf, ""
+        left = self._max_held_s - self._spent.place_s - self._place_s
+        return self._since + left, WAITED_TOO_LONG
+
+    def _end_of_run(self) -> tuple[float, str]:
+        """When the run has to end, whatever it does."""
+        if self._max_open_s is None or self._begun is None:
+            return math.inf, OPEN_TOO_LONG
+        return self._begun + self._max_open_s - self._spent.open_s, OPEN_TOO_LONG
 
 
 class ToolWork:
@@ -299,12 +363,12 @@ class ToolWork:
         if not holds or _Hold.WORKS in holds:
             hold = _Hold.WORKS
         else:
-            hold = _Hold.WAITS_BOUNDED if _Hold.WAITS_BOUNDED in holds else _Hold.WAITS
+            hold = _Hold.PLACE if _Hold.PLACE in holds else _Hold.PERSON
         before, self._told = self._told, hold
         self._clock._change(
             busy=int(before is not _Hold.WORKS) - int(hold is not _Hold.WORKS),
-            bounded=int(hold is _Hold.WAITS_BOUNDED)
-            - int(before is _Hold.WAITS_BOUNDED),
+            places=int(hold is _Hold.PLACE) - int(before is _Hold.PLACE),
+            people=int(hold is _Hold.PERSON) - int(before is _Hold.PERSON),
         )
 
 

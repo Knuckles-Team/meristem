@@ -24,7 +24,7 @@ from pydantic_ai.usage import RunUsage
 from meristem.host_ports import RunCheckpointPort
 
 from .media import descriptor as media_descriptor
-from .run_clock import RunClock
+from .run_clock import RunClock, Spent
 from .state import DependencyPlan, GraphState, RunPlan, RunStatus, TaskStatus
 
 MAX_CHECKPOINT_BYTES = 1_048_576
@@ -58,6 +58,9 @@ class _Snapshot(BaseModel):
     outputs: list[str]
     run_status: RunStatus
     elapsed_seconds: float = Field(ge=0, allow_inf_nan=False)
+    #: All time in which the run was open, and the part in which it waited for a place.
+    open_seconds: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    place_seconds: float = Field(default=0.0, ge=0, allow_inf_nan=False)
 
 
 def _canonical(value: Any) -> str:
@@ -237,6 +240,7 @@ class RunCheckpoint:
         self.task_states: dict[str, TaskStatus] = {}
         self.dependency_outputs: dict[str, Any] = {}
         self.elapsed = 0.0
+        self.spent = Spent()
         #: Says how long the run only waited; the executor sets it at the start.
         self.clock: RunClock | None = None
         self.started = time.monotonic()
@@ -348,6 +352,7 @@ class RunCheckpoint:
         # a terminal state for a run that was still running.
         self.state.status = saved.run_status
         self.elapsed = saved.elapsed_seconds
+        self.spent = Spent(saved.open_seconds, saved.place_seconds)
         self.started = time.monotonic()
         self.restored = True
 
@@ -513,6 +518,7 @@ class RunCheckpoint:
         next_step = (
             serial_next if self.plan.dependency_plan is None else self.state.step
         )
+        spent = self.spent if self.clock is None else self.clock.spent()
         snapshot = _Snapshot(
             run_id=self.state.run_id,
             admission_identity=self.admission_identity,
@@ -534,6 +540,8 @@ class RunCheckpoint:
             outputs=list(self.state.outputs),
             run_status=self.state.status,
             elapsed_seconds=self.elapsed + self._worked(),
+            open_seconds=spent.open_s,
+            place_seconds=spent.place_s,
         )
         content = _canonical(snapshot.model_dump(mode="json"))
         if len(content.encode("utf-8")) > MAX_CHECKPOINT_BYTES:

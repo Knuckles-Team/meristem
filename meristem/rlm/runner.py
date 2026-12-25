@@ -35,6 +35,7 @@ from meristem.graph.run_clock import (
     ClockedTools,
     RunClock,
     place_of,
+    require_seconds,
 )
 from meristem.graph.state import RunBudget, RunEvent, RunRequest, RunStatus, transition
 from meristem.harness.conversation_history import read_recursive_run_history
@@ -65,8 +66,14 @@ class RLMConfig:
     total_tokens_limit: int | None = None
     timeout_seconds: float = 600.0
     max_held_seconds: float = DEFAULT_MAX_HELD_SECONDS
+    max_open_seconds: float | None = None
     max_concurrent_requests: int = 4
     tool_calls_limit: int | None = 50
+
+    def __post_init__(self) -> None:
+        require_seconds("max_held_seconds", self.max_held_seconds)
+        if self.max_open_seconds is not None:
+            require_seconds("max_open_seconds", self.max_open_seconds)
 
 
 @dataclass
@@ -352,6 +359,7 @@ async def _config_from_host(task: str, ports: HostPorts) -> RLMConfig:
         total_tokens_limit=plan.budget.total_tokens_limit,
         timeout_seconds=plan.budget.timeout_seconds,
         max_held_seconds=plan.budget.max_held_seconds,
+        max_open_seconds=plan.budget.max_open_seconds,
         max_concurrent_requests=plan.budget.max_concurrent_requests,
         tool_calls_limit=50
         if plan.budget.tool_calls_limit is None
@@ -440,7 +448,9 @@ async def run_rlm(
             config=cfg,
             budget=budget,
             ports=ports,
-            clock=RunClock(max_held_s=cfg.max_held_seconds),
+            clock=RunClock(
+                max_held_s=cfg.max_held_seconds, max_open_s=cfg.max_open_seconds
+            ),
             lineage=lineage,
             child_identity_provider=child_identity_provider,
             document_id=document_id,

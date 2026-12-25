@@ -90,7 +90,28 @@ async def test_a_checkpoint_stores_no_waiting_for_a_place():
     plan = replace(plan, model=PlacedModel(plan.model, late), steps=("only",))
     result = await run(request, plan=plan)
     assert result.status is RunStatus.COMPLETED
-    assert json.loads(port.content)["elapsed_seconds"] < 0.15
+    saved = json.loads(port.content)
+    assert saved["elapsed_seconds"] < 0.15
+    assert 0.2 <= saved["place_seconds"] <= saved["open_seconds"]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R029")
+async def test_a_restored_run_has_only_the_rest_of_its_waiting_time():
+    waits = [0.3, 0.0, 0.0, 0.3]
+
+    @contextlib.asynccontextmanager
+    async def place():
+        await asyncio.sleep(waits.pop(0))
+        yield
+
+    port = HostCheckpoint()
+    request, plan, _ = setup(port)
+    budget = replace(plan.budget, max_held_seconds=0.5)
+    plan = replace(plan, model=PlacedModel(plan.model, place), budget=budget)
+    await stop_after_first(request, plan)
+    waits[:] = [0.3]
+    result = await run(request, plan=plan)
+    assert result.error == "budget: run waited too long"
 
 
 @pytest.mark.spec("MERISTEM-RUN-R007")

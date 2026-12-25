@@ -36,7 +36,7 @@ from .live_events import (
     lineage_relationship,
     run_step,
 )
-from .run_clock import RunClock
+from .run_clock import RunClock, Wait
 from .state import (
     ApprovalRejected,
     ApprovalTimedOut,
@@ -346,7 +346,7 @@ async def _await_approval(
         timeout_s=timeout_s,
     )
     try:
-        with clock.waiting(bounded=True):
+        with clock.waiting(Wait.PERSON):
             async with asyncio.timeout(timeout_s + APPROVAL_MARGIN_S) as latest:
                 outcome = await approval_waiter(
                     run_id, task.task_id, role, timeout_s, plan_ref
@@ -1663,7 +1663,7 @@ async def _execute_dependency_plan(
                 )
                 event("task_started", node.task_id, status="running")
                 await progress({node.task_id: "in_progress"})
-            with clock.waiting():
+            with clock.waiting(Wait.TASKS):
                 done, _ = await asyncio.wait(
                     active.values(), return_when=asyncio.FIRST_COMPLETED
                 )
