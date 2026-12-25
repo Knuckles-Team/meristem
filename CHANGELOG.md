@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `update_plan` tells the model what its `items` are: a list of objects with `text` and `status`. Before, the parameter had no description, so a model could try in vain until its run had no requests left. A refused plan names the wrong fields and shows a right call. The refusal stays readable until a plan is accepted.
+- The coding tools describe the fields of an edit and of a prediction in the same way.
+
+### Added
+- A run notices the same refused call. After the third equal refusal of a tool the model gets a hint. After the sixth one the run ends as stopped, and its error says `the same call of <tool> was refused again and again`.
+
 ## [6.1.4] - 2026-12-22
 
 ### Fixed

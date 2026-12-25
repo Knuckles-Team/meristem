@@ -10,8 +10,9 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
-from typing import Any
+from typing import Annotated, Any
 
+from pydantic import WithJsonSchema
 from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.harness import (
@@ -59,6 +60,50 @@ class CodingConfig:
 
 
 _EDIT_KEYS = frozenset({"path", "search", "replace"})
+#: What the model reads about one edit; :func:`parse_edits` checks it.
+EditArguments = Annotated[
+    dict[str, str],
+    WithJsonSchema(
+        {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "search": {
+                    "type": "string",
+                    "description": "The text to replace. Empty creates or appends.",
+                },
+                "replace": {"type": "string"},
+                "fmt": {"type": "string", "enum": ["search-replace", "unified-diff"]},
+            },
+            "required": ["path", "search", "replace"],
+            "additionalProperties": False,
+        }
+    ),
+]
+#: What the model reads about its prediction; ``edit_round.parse_prediction`` checks it.
+PredictionArguments = Annotated[
+    dict[str, Any],
+    WithJsonSchema(
+        {
+            "type": "object",
+            "properties": {
+                "round": {"type": "integer", "minimum": 0},
+                "fixes": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The tasks that pass after it.",
+                },
+                "regressions": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "The tasks that fail after it.",
+                },
+            },
+            "required": ["round", "fixes", "regressions"],
+            "additionalProperties": False,
+        }
+    ),
+]
 
 
 def parse_edits(raw: Sequence[Mapping[str, Any]]) -> tuple[Edit, ...] | None:
@@ -192,7 +237,7 @@ class CodingToolset(FunctionToolset[Any]):
         )
 
     async def run_edit_round(
-        self, edits: list[dict[str, str]], prediction: dict[str, Any]
+        self, edits: list[EditArguments], prediction: PredictionArguments
     ) -> str:
         """Apply edits under a declared prediction; keep them only if verified."""
         submitter, runner = self._bound()
@@ -231,7 +276,7 @@ class CodingToolset(FunctionToolset[Any]):
         )
 
     async def submit_changeset(
-        self, edits: list[dict[str, str]], fast_gates: list[str]
+        self, edits: list[EditArguments], fast_gates: list[str]
     ) -> str:
         """Run the fast gates and submit one changeset; rebase once per conflict."""
         submitter, runner = self._bound()
@@ -251,7 +296,7 @@ class CodingToolset(FunctionToolset[Any]):
         )
         return result.changeset_id or result.reason
 
-    async def run_task(self, edits: list[dict[str, str]], fast_gates: list[str]) -> Any:
+    async def run_task(self, edits: list[EditArguments], fast_gates: list[str]) -> Any:
         """Run the one received task: one changeset cycle, result with evidence."""
         context = self._config.task_run
         parsed = parse_edits(edits)

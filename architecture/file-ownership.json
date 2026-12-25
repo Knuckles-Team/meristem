@@ -232,6 +232,11 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/harness/refused_calls.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/harness/replay.py",
       "disposition": "keep",
       "owner": "meristem"

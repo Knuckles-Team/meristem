@@ -40,6 +40,7 @@ from meristem.graph.run_clock import (
 )
 from meristem.graph.state import RunBudget, RunEvent, RunRequest, RunStatus, transition
 from meristem.harness.conversation_history import read_recursive_run_history
+from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused, HostPorts
 
@@ -173,7 +174,7 @@ def _agent(
         output_type=output_type,
         deps_type=_Env,
         instructions=ROOT_INSTRUCTIONS,
-        capabilities=[budget, ClockedTools(clock)],
+        capabilities=[budget, ClockedTools(clock), RefusedCalls()],
     )
 
     @agent.tool

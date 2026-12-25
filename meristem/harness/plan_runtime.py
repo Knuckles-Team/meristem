@@ -16,9 +16,9 @@ import hashlib
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any, cast
+from typing import Annotated, Any, cast
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter, ValidationError, WithJsonSchema
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, WrapRunHandler
 from pydantic_ai.messages import (
@@ -46,26 +46,100 @@ from meristem.host_ports import (
 from meristem.runtime.program_sandbox import ProgramSandbox
 
 _ITEMS = TypeAdapter(list[PlanItem])
+_TOOL = "update_plan"
+_REFUSED = "invalid_plan"
+#: One refusal names at most so many fields.
+_MOST_WRONG = 8
+#: What the model reads about ``items``; the tool validates the value itself.
+#: What the model reads about the items of a plan; :func:`_read_items` checks them.
+PlanArguments = Annotated[
+    Any,
+    WithJsonSchema(
+        {
+            "type": "array",
+            "description": "The whole plan in its order.",
+            "items": PlanItem.model_json_schema(),
+        }
+    ),
+]
+
+
+def _read_items(items: Any) -> list[PlanItem]:
+    """The items of a call. Some models send a list as its JSON text.
+
+    Only a text that is exactly one JSON list is read as one.
+    """
+    if isinstance(items, str):
+        return _ITEMS.validate_json(items, strict=True)
+    return _ITEMS.validate_python(items, strict=True)
+
+
+def _refusal(why: ValidationError) -> dict[str, Any]:
+    """Which fields are wrong, and a call that is right. It repeats no text of the plan."""
+    wrong = [
+        {"field": ".".join(map(str, ("items", *error["loc"]))), "reason": error["msg"]}
+        for error in why.errors(
+            include_url=False, include_context=False, include_input=False
+        )
+    ]
+    return {
+        "status": _REFUSED,
+        "wrong": wrong[:_MOST_WRONG],
+        "example": {
+            "items": [
+                {"text": "Read the open orders", "status": "in_progress"},
+                {"text": "Compare them with the stock", "status": "pending"},
+            ]
+        },
+    }
+
+
+def _still_refused(messages: list[ModelMessage]) -> str | None:
+    """The last plan call when it was refused; its refusal stays readable (R001.4.3)."""
+    answers = [
+        part
+        for message in messages
+        if isinstance(message, ModelRequest)
+        for part in message.parts
+        if isinstance(part, ToolReturnPart | RetryPromptPart)
+        and part.tool_name == _TOOL
+    ]
+    if not answers or not _is_refusal(answers[-1]):
+        return None
+    return answers[-1].tool_call_id
+
+
+def _is_refusal(part: ToolReturnPart | RetryPromptPart) -> bool:
+    if isinstance(part, RetryPromptPart) or part.outcome != "success":
+        return True
+    return isinstance(part.content, Mapping) and part.content.get("status") == _REFUSED
 
 
 def _without_request_payload(part: ModelRequestPart) -> ModelRequestPart:
     # Upstream split the call/return part types (tool-search, capability-load)
     # into a union with typed payloads; ``update_plan`` is always a plain
     # function-tool part, so replace through ``Any``.
-    if isinstance(part, ToolReturnPart) and part.tool_name == "update_plan":
+    if isinstance(part, ToolReturnPart) and part.tool_name == _TOOL:
         return replace(cast(Any, part), content={"status": "scaffold_observation"})
-    if isinstance(part, RetryPromptPart) and part.tool_name == "update_plan":
+    if isinstance(part, RetryPromptPart) and part.tool_name == _TOOL:
         return replace(part, content="Invalid scaffold update.")
     return part
 
 
-def _without_scaffold_payload(messages: list[ModelMessage]) -> list[ModelMessage]:
-    """Retain tool pairing while dropping scaffold arguments and observations."""
+def _without_scaffold_payload(
+    messages: list[ModelMessage], keep: str | None = None
+) -> list[ModelMessage]:
+    """Retain tool pairing while dropping scaffold arguments and observations.
+
+    ``keep`` names the one call that stays readable while the run goes on.
+    """
     cleaned: list[ModelMessage] = []
     for message in messages:
         if isinstance(message, ModelRequest):
             parts = [
-                _without_request_payload(part)
+                part
+                if keep and getattr(part, "tool_call_id", None) == keep
+                else _without_request_payload(part)
                 for part in message.parts
                 if not (
                     isinstance(part, UserPromptPart)
@@ -86,7 +160,9 @@ def _without_scaffold_payload(messages: list[ModelMessage]) -> list[ModelMessage
         else:
             response_parts = [
                 replace(cast(Any, part), args={})
-                if isinstance(part, ToolCallPart) and part.tool_name == "update_plan"
+                if isinstance(part, ToolCallPart)
+                and part.tool_name == _TOOL
+                and part.tool_call_id != keep
                 else part
                 for part in message.parts
             ]
@@ -140,17 +216,17 @@ class PlanScaffold(AbstractCapability[Any]):
         toolset.add_function(self.update_plan, sequential=True)
         return toolset
 
-    async def update_plan(self, items: Any) -> dict[str, Any]:
+    async def update_plan(self, items: PlanArguments) -> dict[str, Any]:
         """Replace the whole plan with ordered text/status items.
 
         Status must be pending, in_progress or done. This tool does not select
         agents, skills, tools or models.
         """
         try:
-            values = _ITEMS.validate_python(items, strict=True)
+            values = _read_items(items)
             revision, current = self.state.replace_versioned(values)
-        except ValidationError:
-            return {"status": "invalid_plan"}
+        except ValidationError as why:
+            return _refusal(why)
         if self.publisher is not None:
             await self.publisher.publish(revision, current)
         return {"status": "updated", "items": [item.model_dump() for item in current]}
@@ -161,7 +237,9 @@ class PlanScaffold(AbstractCapability[Any]):
         # Keep the real tool observation in this outgoing request only. Replacing
         # parts instead of mutating them leaves that request's shallow copy intact.
         self._history = ctx.messages
-        ctx.messages[:] = _without_scaffold_payload(ctx.messages)
+        ctx.messages[:] = _without_scaffold_payload(
+            ctx.messages, _still_refused(ctx.messages)
+        )
         items = self.state.items
         # Assignment through replace is request-only. Appending to the framework's
         # special request list would also append to persistent history.

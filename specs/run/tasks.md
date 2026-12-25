@@ -206,3 +206,13 @@
   - Outcome: A run whose last answer is only a part must end as stopped, without a result.
   - Refusal triggers: none.
   - Accept: `pytest tests/graph/test_answer_cut_off.py -q`.
+- [x] T101 [US1] MERISTEM-RUN-R031 Notice the same refused call and end the run.
+  - Files: new: `meristem/harness/refused_calls.py`, `tests/harness/test_refused_calls.py`; edits: `meristem/graph/executor.py`, `meristem/rlm/runner.py`.
+  - Outcome: A run that sends the same refused call must end with its own reason.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/harness/test_refused_calls.py -q`.
+- [x] T102 [US1] MERISTEM-RUN-R032 Describe each parameter of the tools of the harness.
+  - Files: new: `tests/harness/test_tool_contracts.py`, `tests/test_plan_tool_contract.py`; edits: `meristem/harness/plan_runtime.py`, `meristem/harness/coding_toolset.py`.
+  - Outcome: No parameter of a tool must be left for the model to guess.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/harness/test_tool_contracts.py tests/test_plan_tool_contract.py -q`.

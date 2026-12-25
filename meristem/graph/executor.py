@@ -37,6 +37,7 @@ from meristem.harness.held_item import held_output_block
 from meristem.harness.knowledge_tools import bind_knowledge_tools
 from meristem.harness.plan_runtime import PlanScaffold
 from meristem.harness.program_reuse import report_reuse, reuse_program
+from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.run_lifecycle import RunLifecycle
 from meristem.harness.study_intake import STUDY_SOURCE_KINDS, admit_study_sources
 
@@ -136,10 +137,12 @@ def build_agent(
         []
         if plan.execution_constraint == "text-only"
         else [
+            # Before the scaffold, which takes earlier refusals out of the history.
+            RefusedCalls(),
             PlanScaffold(
                 scaffold if scaffold is not None else host_ports.PlanState(),
                 publisher,
-            )
+            ),
         ]
     )
     if shared_budget is not None:

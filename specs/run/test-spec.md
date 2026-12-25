@@ -196,6 +196,8 @@
 | `MERISTEM-RUN-R028` | MERISTEM-RUN-R028 (a setting of a wrong form refuses the plan) | MERISTEM-RUN-R028 (a transport that refuses the setting ends the step with its code) | MERISTEM-RUN-R028 (parallel steps keep their own settings) | MERISTEM-RUN-R028 (a resumed run uses the setting of the plan) | MERISTEM-RUN-R028 (a replay reports the same setting) | n/a: one value | MERISTEM-RUN-R028 (no event holds the text of the reasoning) | MERISTEM-RUN-R028 (a plan without a setting runs as before) |
 | `MERISTEM-RUN-R029` | MERISTEM-RUN-R029 (a call outside of a run takes a place too) | MERISTEM-RUN-R029 (a host that gives no place ends the run with its reason) | MERISTEM-RUN-R029 (a waiting task or inner run hides no other one that hangs) | MERISTEM-RUN-R029 (a checkpoint stores the time without the waiting) | n/a: a replay calls no host | MERISTEM-RUN-R029 (a waiting run stops at once and holds no place; a place that is never given ends the run) | n/a: no new right | MERISTEM-RUN-R029 (a run without waiting ends at its limit as before) |
 | `MERISTEM-RUN-R030` | MERISTEM-RUN-R030 (a whole answer is a result as before) | MERISTEM-RUN-R030 (a cut off answer ends the run as stopped) | MERISTEM-RUN-R030 (no step reads a cut off answer) | MERISTEM-RUN-R030 (a cut off step is not stored as completed) | n/a: a replay reads the stored end | MERISTEM-RUN-R030 (a cut off answer ends the run as stopped) | n/a: no new right | MERISTEM-RUN-R030 (a whole answer is a result as before) |
+| `MERISTEM-RUN-R031` | MERISTEM-RUN-R031 (different refusals bring no hint) | MERISTEM-RUN-R031 (a retry that the framework asks for counts too) | MERISTEM-RUN-R031 (two refusals in turn do not hide each other) | MERISTEM-RUN-R031 (a success ends the count) | n/a: the count lives in one agent run | MERISTEM-RUN-R031 (the run ends at the sixth equal refusal) | n/a: no new right | MERISTEM-RUN-R031 (results bring no hint) |
+| `MERISTEM-RUN-R032` | MERISTEM-RUN-R032 (an open parameter fails the test) | n/a: the test needs no service | n/a: a contract does not change in a run | n/a: a contract stores nothing | n/a: the test is deterministic | n/a: the test sends no request | n/a: no new right | MERISTEM-RUN-R032 (each tool of the harness is looked at) |
 
 ## Row test entries
 
@@ -251,3 +253,5 @@
 - `MERISTEM-RUN-R028`: planned L3 `tests/graph/test_reasoning_setting.py::test_a_step_uses_its_own_setting_or_that_of_the_run`.
 - `MERISTEM-RUN-R029`: `tests/graph/test_run_clock.py::test_a_run_that_waits_longer_than_its_limit_still_ends_well` (L3).
 - `MERISTEM-RUN-R030`: `tests/graph/test_answer_cut_off.py::test_no_step_reads_a_cut_off_answer` (L3).
+- `MERISTEM-RUN-R031`: `tests/harness/test_refused_calls.py::test_equal_refusals_bring_a_hint_and_then_the_end` (L3).
+- `MERISTEM-RUN-R032`: `tests/harness/test_tool_contracts.py::test_no_tool_leaves_a_parameter_open` (L3).
