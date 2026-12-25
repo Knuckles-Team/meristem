@@ -566,7 +566,9 @@ async def iterate_run(
                     if shared_execution is not None:
                         scope_deadline = min(scope_deadline, shared_execution.deadline)
                     clock = RunClock(
-                        shared_execution.clock if shared_execution else None
+                        shared_execution.clock if shared_execution else None,
+                        request.outer,
+                        request.ports.tool_scope,
                     )
                     if checkpoint is not None:
                         checkpoint.clock = clock

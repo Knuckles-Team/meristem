@@ -33,6 +33,8 @@ if TYPE_CHECKING:
     from meristem.harness.client_capabilities import ClientToolLimits
     from meristem.harness.run_lifecycle import RunLifecycle
 
+    from .run_clock import ToolWork
+
 #: The closed refusal reasons of both in-run machines, matching the medulla
 #: ``TransitionRefused`` record (MEDULLA-ORCH-VOCAB-R811.4).
 RefusalReason = Literal[
@@ -437,6 +439,8 @@ class RunRequest:
     attachments: tuple[BinaryContent, ...] = ()
     ports: HostPorts = field(default_factory=HostPorts, compare=False, repr=False)
     replay_events: tuple[Mapping[str, Any], ...] = ()
+    #: The tool of another run that started this one; that run waits while this one does.
+    outer: ToolWork | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)

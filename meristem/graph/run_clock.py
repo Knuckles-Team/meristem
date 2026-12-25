@@ -4,6 +4,9 @@ The host can hold a model request until the model has a place, or until a person
 paused run go on. It gives such a model as a :class:`PlacedModel`. The run loop takes the
 place itself, so only the time until then counts as waiting. A model request or a tool
 that is under way is work, however long it takes.
+
+A tool can start another run. The host gives that run the :class:`ToolWork` of the tool as
+``RunRequest.outer``. While every run that the tool started only waits, the tool waits too.
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import (
     AbstractAsyncContextManager,
+    AbstractContextManager,
     AsyncExitStack,
     asynccontextmanager,
     contextmanager,
@@ -25,7 +29,15 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.tools import ToolDefinition
 
-__all__ = ["ClockedModel", "ClockedTools", "PlacedModel", "RunClock", "place_of"]
+__all__ = [
+    "ClockedModel",
+    "ClockedTools",
+    "PlacedModel",
+    "RunClock",
+    "ToolScope",
+    "ToolWork",
+    "place_of",
+]
 
 #: Gives one place for one request; to enter it can take long.
 Place = Callable[[], AbstractAsyncContextManager[Any]]
@@ -34,9 +46,18 @@ Place = Callable[[], AbstractAsyncContextManager[Any]]
 class RunClock:
     """How long one run only waited, and its limit, which moves by that time."""
 
-    def __init__(self, shared: RunClock | None = None) -> None:
-        """``shared`` is the clock of a budget that several runs have together."""
-        self._shared = shared
+    def __init__(
+        self,
+        shared: RunClock | None = None,
+        outer: ToolWork | None = None,
+        tool_scope: ToolScope | None = None,
+    ) -> None:
+        """``shared`` is the clock of a budget that several runs have together.
+
+        ``outer`` is the tool of another run that started this one. The host has the
+        ``tool_scope`` open around each tool of this run.
+        """
+        self._shared, self._outer, self._tool_scope = shared, outer, tool_scope
         self._working = self._waiting = 0
         self._stopped_at: float | None = None
         self._held_s = 0.0
@@ -74,10 +95,35 @@ class RunClock:
         """Run the block under ``limit``, which stands still while the run only waits."""
         async with limit:
             self._limits.append(limit)
+            self._tell_outer()
             try:
                 yield limit
             finally:
                 self._limits.remove(limit)
+                self._tell_outer()
+
+    @contextmanager
+    def tool(self) -> Generator[None]:
+        """A tool works in this block, or it waits for the runs that it started."""
+        work = ToolWork(self)
+        with self.working():
+            try:
+                with (
+                    nullcontext()
+                    if self._tool_scope is None
+                    else self._tool_scope(work)
+                ):
+                    yield
+            finally:
+                work.end()
+
+    def _tell_outer(self) -> None:
+        if self._outer is None:
+            return
+        if self._limits:
+            self._outer.run_goes(self, held=self._stopped_at is not None)
+        else:
+            self._outer.run_ended(self)
 
     def _change(self, *, working: int = 0, waiting: int = 0) -> None:
         self._working += working
@@ -85,6 +131,7 @@ class RunClock:
         held = self._waiting > 0 and not self._working
         if held != (self._stopped_at is not None):
             self._turn(held)
+            self._tell_outer()
         if self._shared is not None:
             self._shared._change(working=working, waiting=waiting)
 
@@ -98,6 +145,44 @@ class RunClock:
         for limit, when in self._paused:
             limit.reschedule(when + gone)
         self._paused = []
+
+
+class ToolWork:
+    """One tool that is under way, and the runs that it started."""
+
+    def __init__(self, clock: RunClock) -> None:
+        self._clock = clock
+        self._loop = asyncio.get_running_loop()
+        self._runs: dict[RunClock, bool] = {}
+        self._waits = self._ended = False
+
+    def run_goes(self, run: RunClock, *, held: bool) -> None:
+        """A run of this tool begins, stops or goes on; ``held`` while it only waits."""
+        if asyncio.get_running_loop() is self._loop:
+            self._runs[run] = held
+            self._follow()
+
+    def run_ended(self, run: RunClock) -> None:
+        self._runs.pop(run, None)
+        self._follow()
+
+    def end(self) -> None:
+        """The tool is done; a run that it left behind moves nothing any more."""
+        self._runs.clear()
+        self._follow()
+        self._ended = True
+
+    def _follow(self) -> None:
+        waits = bool(self._runs) and all(self._runs.values())
+        if waits == self._waits or self._ended:
+            return
+        self._waits = waits
+        step = 1 if waits else -1
+        self._clock._change(working=-step, waiting=step)
+
+
+#: The host's block around one tool, in which it keeps the work for a run it starts.
+ToolScope = Callable[[ToolWork], AbstractContextManager[Any]]
 
 
 def _now() -> float:
@@ -184,5 +269,5 @@ class ClockedTools(AbstractCapability[Any]):
         args: dict[str, Any],
         handler: WrapToolExecuteHandler,
     ) -> Any:
-        with self._clock.working():
+        with self._clock.tool():
             return await handler(args)

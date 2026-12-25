@@ -707,6 +707,8 @@ class HostPorts:
     liveness_wait: LivenessWait | None = None
     approval: ApprovalWaiter | None = None
     models: ModelProvider | None = None
+    #: The host's block around each tool; a run started in it names the tool as its outer.
+    tool_scope: Callable[[Any], contextlib.AbstractContextManager[Any]] | None = None
     events: RunEventSink | None = None
     durable_run_events: DurableRunEventFactory | None = None
     active_child_input: ActiveChildInputFactory | None = None

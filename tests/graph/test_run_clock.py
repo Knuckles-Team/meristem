@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, Callable, Generator
+from contextlib import asynccontextmanager, contextmanager
+from dataclasses import replace
 from typing import Any
 
 import pytest
 from pydantic_ai import Agent, FunctionToolset
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
-from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
 from meristem.graph.budget import LiveSharedBudget
 from meristem.graph.executor import iterate_run
@@ -202,3 +203,131 @@ async def test_the_held_time_is_that_in_which_nothing_worked() -> None:
             await asyncio.sleep(0.05)
             assert clock.held_s == held
     assert 0.04 < clock.held_s < 0.09
+
+
+# --- a run that starts other runs from its tool ---
+
+
+class _Works:
+    """The host's side: it keeps the work of the tool that is under way."""
+
+    def __init__(self) -> None:
+        self.current: list[Any] = []
+        self.ended: list[Any] = []
+
+    @contextmanager
+    def scope(self, work: Any) -> Generator[None]:
+        self.current.append(work)
+        try:
+            yield
+        finally:
+            self.current.remove(work)
+
+
+def _lead(*inner: Any, model: Any = None) -> tuple[Any, Any]:
+    """A run whose one tool starts a run for each model of ``inner``, all at once."""
+    works = _Works()
+
+    async def delegate() -> str:
+        work = works.current[-1]
+
+        async def sub(own: Any) -> str:
+            plan = replace(_plan(own), budget=RunBudget(timeout_seconds=30))
+            request = RunRequest(task="t", ports=HostPorts(), outer=work)
+            events = [event async for event in iterate_run(request, plan=plan)]
+            works.ended.append(events[-1]["status"])
+            return "done"
+
+        return ",".join(await asyncio.gather(*map(sub, inner)))
+
+    plan = _plan(
+        model or _model(tool="delegate")[0], toolsets=(FunctionToolset([delegate]),)
+    )
+    return plan, HostPorts(tool_scope=works.scope)
+
+
+async def test_a_lead_loses_no_time_while_its_sub_agents_only_wait() -> None:
+    waits = [_model(LIMIT * 2)[0], _model(LIMIT * 2)[0]]
+    assert (await _run(*_lead(*waits)))["status"] == "completed"
+
+
+async def test_a_sub_agent_that_hangs_ends_its_lead_though_another_one_waits() -> None:
+    plan, ports = _lead(_model(LIMIT * 20)[0], _model(answers=LIMIT * 20)[0])
+    started = now()
+    assert (await _run(plan, ports))["result"]["error"] == TIMED_OUT
+    assert now() - started < LIMIT * 5
+
+
+async def test_the_wait_of_a_sub_agent_of_a_sub_agent_reaches_the_lead() -> None:
+    works = _Works()
+
+    async def middle() -> str:
+        plan, ports = _lead(_model(LIMIT * 2)[0])
+        plan = replace(plan, budget=RunBudget(timeout_seconds=30))
+        request = RunRequest(task="t", ports=ports, outer=works.current[-1])
+        return str([event async for event in iterate_run(request, plan=plan)][-1])
+
+    plan = _plan(_model(tool="middle")[0], toolsets=(FunctionToolset([middle]),))
+    ended = await _run(plan, HostPorts(tool_scope=works.scope))
+    assert ended["status"] == "completed"
+
+
+async def test_a_tool_that_hangs_after_its_sub_agent_ended_ends_the_run() -> None:
+    works = _Works()
+
+    async def slow() -> str:
+        work = works.current[-1]
+        request = RunRequest(task="t", ports=HostPorts(), outer=work)
+        async for _event in iterate_run(request, plan=_plan(_model(LIMIT)[0])):
+            pass
+        await asyncio.sleep(LIMIT * 20)
+        return "late"
+
+    plan = _plan(_model(tool="slow")[0], toolsets=(FunctionToolset([slow]),))
+    ended = await _run(plan, HostPorts(tool_scope=works.scope))
+    assert ended["result"]["error"] == TIMED_OUT
+
+
+@pytest.mark.parametrize("streamed", [False, True])
+async def test_a_lead_holds_no_place_while_its_two_sub_agents_need_the_only_one(
+    streamed: bool,
+) -> None:
+    only, answered = asyncio.Lock(), 0
+
+    @asynccontextmanager
+    async def place() -> AsyncGenerator[None]:
+        nonlocal answered
+        async with only:
+            answered += 1
+            yield
+
+    async def lead(messages: Any, _info: Any) -> ModelResponse:
+        await asyncio.sleep(0.01)
+        first = len(messages) == 1
+        part = ToolCallPart("delegate", {}) if first else TextPart("done")
+        return ModelResponse(parts=[part])
+
+    async def lead_stream(messages: Any, info: Any) -> AsyncGenerator[Any]:
+        part = (await lead(messages, info)).parts[0]
+        if isinstance(part, TextPart):
+            yield part.content
+        else:
+            yield {0: DeltaToolCall("delegate", "{}", tool_call_id="call")}
+
+    async def sub(_messages: Any, _info: Any) -> ModelResponse:
+        await asyncio.sleep(0.01)
+        return ModelResponse(parts=[TextPart("done")])
+
+    async def watch(_event: Any) -> None:
+        return None
+
+    subs = [PlacedModel(FunctionModel(sub), place) for _ in range(2)]
+    model = PlacedModel(FunctionModel(lead, stream_function=lead_stream), place)
+    plan, ports = _lead(*subs, model=model)
+    request = RunRequest(task="t", ports=ports)
+    observer = watch if streamed else None
+    async with asyncio.timeout(5):
+        run = iterate_run(request, plan=plan, stream_observer=observer)
+        ended = [event async for event in run][-1]
+    assert ended["status"] == "completed", ended
+    assert answered == 4 and not only.locked()

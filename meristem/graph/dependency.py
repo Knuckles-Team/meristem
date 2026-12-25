@@ -1325,7 +1325,7 @@ async def _execute_dependency_plan(
                         "args_valid": True,
                     },
                 )
-                with clock.working():
+                with clock.tool():
                     raw_result = await tool_caller(
                         task.call.server,
                         task.call.tool,
