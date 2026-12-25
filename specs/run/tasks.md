@@ -196,3 +196,8 @@
   - Outcome: The test must run two steps with a stand-in transport, one with its own setting, and search all events for a marked reasoning text.
   - Refusal triggers: REASONING_SETTING_REJECTED.
   - Accept: `pytest tests/graph/test_reasoning_setting.py::test_a_step_uses_its_own_setting_or_that_of_the_run -q`.
+- [x] T099 [US1] MERISTEM-RUN-R029 Stop the time limit while the run only waits.
+  - Files: new: `meristem/graph/run_clock.py`, `tests/graph/test_run_clock.py`; edits: `meristem/graph/executor.py`, `meristem/graph/dependency.py`, `meristem/graph/checkpoint.py`, `meristem/graph/budget.py`, `meristem/rlm/runner.py`.
+  - Outcome: A run that waits longer than its limit must still end well, and one that hangs must end at its limit.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/graph/test_run_clock.py -q`.

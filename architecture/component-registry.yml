@@ -22,6 +22,7 @@
         "meristem/graph/media.py",
         "meristem/graph/metrics.py",
         "meristem/graph/render_receipt.py",
+        "meristem/graph/run_clock.py",
         "meristem/graph/runner.py",
         "meristem/graph/state.py",
         "meristem/graph/text_only.py",

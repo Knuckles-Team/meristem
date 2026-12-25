@@ -15,7 +15,7 @@ import asyncio
 import hashlib
 import json
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from pydantic_ai import Agent, RunContext
@@ -29,6 +29,7 @@ from meristem.graph.live_events import (
     emit_lineage_event,
     lineage_relationship,
 )
+from meristem.graph.run_clock import ClockedModel, RunClock, place_of
 from meristem.graph.state import RunBudget, RunEvent, RunRequest, RunStatus, transition
 from meristem.harness.conversation_history import read_recursive_run_history
 from meristem.harness.run_lifecycle import ConsumerRefused
@@ -68,6 +69,7 @@ class _Env:
     config: RLMConfig
     budget: SharedBudget
     ports: HostPorts
+    clock: RunClock = field(default_factory=RunClock)
     lineage: LineageBinding | None = None
     child_identity_provider: (
         Callable[[LineageBinding, str], LineageBinding | None] | None
@@ -113,6 +115,11 @@ def _model(ports: HostPorts, value: Any) -> Any:
     return ports.resolve_model(value) if isinstance(value, str) else value
 
 
+def _clocked(model: Any, clock: RunClock) -> Any:
+    bare, place = place_of(model)
+    return ClockedModel(bare, clock, place)
+
+
 def _run_ref(env: _Env) -> str:
     """The run identity one consumer decision travels with."""
     return env.lineage.run_id if env.lineage is not None else "rlm"
@@ -138,9 +145,13 @@ def _agent(
     output_type: Any,
     budget: SharedBudget,
     ports: HostPorts,
+    clock: RunClock,
 ) -> Agent[_Env, Any]:
-    model = _model(
-        ports, config.model if depth == 0 else (config.sub_model or config.model)
+    model = _clocked(
+        _model(
+            ports, config.model if depth == 0 else (config.sub_model or config.model)
+        ),
+        clock,
     )
     agent: Agent[_Env, Any] = Agent(
         model,
@@ -210,7 +221,7 @@ def _agent(
         if ctx.deps.recursion_mode == "direct":
             # The engine decided the sub-question runs direct: one call on
             # the host's rlm model over the slice, no child run.
-            model = ctx.deps.ports.resolve_model("rlm")
+            model = _clocked(ctx.deps.ports.resolve_model("rlm"), ctx.deps.clock)
             out = await _model_call(
                 model,
                 f"{question}\n\n[slice {start}:{end or 'end'}]\n"
@@ -250,6 +261,7 @@ def _agent(
                 config=ctx.deps.config,
                 budget=ctx.deps.budget,
                 ports=ctx.deps.ports,
+                clock=ctx.deps.clock,
                 lineage=child_lineage,
                 child_identity_provider=ctx.deps.child_identity_provider,
             )
@@ -275,7 +287,7 @@ async def _run_level(task: str, env: _Env, output_type: Any) -> Any:
         tool_calls_limit=env.budget.limits.tool_calls_limit,
     )
     result = await _agent(
-        env.config, env.depth, output_type, env.budget, env.ports
+        env.config, env.depth, output_type, env.budget, env.ports, env.clock
     ).run(_prompt(task, env), deps=env, usage_limits=limits)
     return result.output
 
@@ -433,7 +445,7 @@ async def run_rlm(
         if split.split:
             value = split.answer
         else:
-            async with asyncio.timeout(cfg.timeout_seconds):
+            async with env.clock.limited(asyncio.timeout(cfg.timeout_seconds)):
                 value = await _run_drained(task, env, output_type)
     except SandboxFatalError:
         raise

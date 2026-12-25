@@ -24,6 +24,7 @@ from meristem.host_ports import (
     EngineDecisionRefused,
 )
 
+from .run_clock import RunClock
 from .state import GraphState, RunBudget, RunPlan, RunPlanFailure, RunRequest
 
 
@@ -252,9 +253,15 @@ class LiveSharedBudget(SharedBudget):
         # with no recorded usage.
         self._has_initial_usage = True
         self.budget = budget
-        self.deadline = deadline
+        self._deadline = deadline
+        self.clock = RunClock()
         self._loop = loop
         self._active = True
+
+    @property
+    def deadline(self) -> float:
+        """The received deadline, later by the time in which its runs only waited."""
+        return self._deadline + self.clock.held_s
 
     def _ensure_live(self) -> None:
         if not self._active or asyncio.get_running_loop() is not self._loop:

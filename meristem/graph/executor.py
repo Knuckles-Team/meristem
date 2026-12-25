@@ -52,6 +52,7 @@ from .dependency import (
 from .live_events import run_step
 from .media import MediaAdmission, apply_policy, reserve_images, resolve_refs
 from .metrics import MeasuredModel, RunMetrics
+from .run_clock import ClockedModel, ClockedTools, RunClock, place_of
 from .state import (
     GraphDeps,
     GraphState,
@@ -113,6 +114,7 @@ def build_agent(
     shared_budget: SharedBudget | None = None,
     deadline: float | None = None,
     active_input: Any = None,
+    clock: RunClock | None = None,
 ) -> Agent[GraphDeps, Any]:
     """One pydantic-ai agent bound to the plan's model, instructions and tools."""
     ports = ports if ports is not None else host_ports.HostPorts()
@@ -142,8 +144,13 @@ def build_agent(
     if plan.execution_constraint == "text-only":
         model = TextOnlyModel(model, plan, deadline=deadline)
         capabilities.append(TextOnlyResponseFence(model))
+    # The time of a request is measured from its place on.
+    model, place = place_of(model) if clock is not None else (model, None)
     if metrics is not None:
         model = MeasuredModel(model, metrics)
+    if clock is not None:
+        model = ClockedModel(model, clock, place)
+        capabilities.append(ClockedTools(clock))
     toolsets = list(plan.toolsets)
     if plan.harness.client_tools:
         from meristem.harness.client_capabilities import ClientCapabilityToolset
@@ -558,12 +565,17 @@ async def iterate_run(
                     )
                     if shared_execution is not None:
                         scope_deadline = min(scope_deadline, shared_execution.deadline)
+                    clock = RunClock(
+                        shared_execution.clock if shared_execution else None
+                    )
+                    if checkpoint is not None:
+                        checkpoint.clock = clock
                     timeout_scope = (
                         asyncio.timeout_at(scope_deadline)
                         if shared_execution is not None
                         else asyncio.timeout(run_plan.budget.timeout_seconds - elapsed)
                     )
-                    async with timeout_scope as timeout:
+                    async with clock.limited(timeout_scope) as timeout:
                         async with (
                             (
                                 no_host_scope()
@@ -648,6 +660,7 @@ async def iterate_run(
                                 shared_budget=shared_budget,
                                 deadline=timeout.when(),
                                 active_input=active_input,
+                                clock=clock,
                             )
                             if run_plan.dependency_plan is not None:
                                 assert shared_budget is not None
@@ -666,6 +679,7 @@ async def iterate_run(
                                         shared_budget,
                                         emit,
                                         deadline=deadline,
+                                        clock=clock,
                                         tool_caller=tool_caller,
                                         decision_port=decision_port,
                                         approval_waiter=approval_waiter,

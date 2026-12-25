@@ -24,6 +24,7 @@ from pydantic_ai.usage import RunUsage
 from meristem.host_ports import RunCheckpointPort
 
 from .media import descriptor as media_descriptor
+from .run_clock import RunClock
 from .state import DependencyPlan, GraphState, RunPlan, RunStatus, TaskStatus
 
 MAX_CHECKPOINT_BYTES = 1_048_576
@@ -236,6 +237,8 @@ class RunCheckpoint:
         self.task_states: dict[str, TaskStatus] = {}
         self.dependency_outputs: dict[str, Any] = {}
         self.elapsed = 0.0
+        #: Says how long the run only waited; the executor sets it at the start.
+        self.clock: RunClock | None = None
         self.started = time.monotonic()
         self.restored = False
         self.media_resolver: Callable[[str], Awaitable[bytes | None]] | None = None
@@ -415,12 +418,15 @@ class RunCheckpoint:
             output_tokens=self.state.usage.get("output_tokens", 0),
         )
 
+    def _worked(self) -> float:
+        """The seconds since the start or the restore in which the run did not only wait."""
+        held = self.clock.held_s if self.clock is not None else 0.0
+        return max(0.0, time.monotonic() - self.started - held)
+
     def remaining_timeout(self) -> float:
         return max(
             0.0,
-            self.plan.budget.timeout_seconds
-            - self.elapsed
-            - (time.monotonic() - self.started),
+            self.plan.budget.timeout_seconds - self.elapsed - self._worked(),
         )
 
     def mark_inflight(self, task_id: str) -> None:
@@ -527,7 +533,7 @@ class RunCheckpoint:
             usage=usage,
             outputs=list(self.state.outputs),
             run_status=self.state.status,
-            elapsed_seconds=self.elapsed + time.monotonic() - self.started,
+            elapsed_seconds=self.elapsed + self._worked(),
         )
         content = _canonical(snapshot.model_dump(mode="json"))
         if len(content.encode("utf-8")) > MAX_CHECKPOINT_BYTES:

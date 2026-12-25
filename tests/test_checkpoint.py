@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import json
+from dataclasses import replace
 
 import ports_support as support
 import pytest
@@ -22,6 +23,7 @@ from meristem.graph import (
     run,
 )
 from meristem.graph.executor import iterate_run
+from meristem.graph.run_clock import PlacedModel
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R001.8")
 
@@ -74,6 +76,21 @@ async def stop_after_first(request, plan):
         if event["type"] == "node_transition":
             break
     await events.aclose()
+
+
+@pytest.mark.spec("MERISTEM-RUN-R029")
+async def test_a_checkpoint_stores_no_waiting_for_a_place():
+    @contextlib.asynccontextmanager
+    async def late():
+        await asyncio.sleep(0.2)
+        yield
+
+    port = HostCheckpoint()
+    request, plan, _ = setup(port)
+    plan = replace(plan, model=PlacedModel(plan.model, late), steps=("only",))
+    result = await run(request, plan=plan)
+    assert result.status is RunStatus.COMPLETED
+    assert json.loads(port.content)["elapsed_seconds"] < 0.15
 
 
 @pytest.mark.spec("MERISTEM-RUN-R007")

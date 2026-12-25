@@ -36,6 +36,7 @@ from .live_events import (
     lineage_relationship,
     run_step,
 )
+from .run_clock import RunClock
 from .state import (
     ApprovalRejected,
     ApprovalTimedOut,
@@ -326,6 +327,7 @@ async def _await_approval(
     plan_ref: str,
     approval_waiter: ApprovalWaiter | None,
     notify: Callable[..., Any],
+    clock: RunClock,
 ) -> _ControlExecution:
     """Wait for the host approval outcome; the host waiter owns the timeout."""
     assert task.approval is not None
@@ -342,7 +344,10 @@ async def _await_approval(
         timeout_s=timeout_s,
     )
     try:
-        outcome = await approval_waiter(run_id, task.task_id, role, timeout_s, plan_ref)
+        with clock.waiting():
+            outcome = await approval_waiter(
+                run_id, task.task_id, role, timeout_s, plan_ref
+            )
     except asyncio.CancelledError:
         notify("approval_wait_ended", task.task_id, outcome="cancelled")
         raise
@@ -923,6 +928,7 @@ async def _execute_dependency_plan(
     attachments: list[str | BinaryContent],
     budget: SharedBudget,
     emit: Callable[..., dict[str, Any]],
+    clock: RunClock,
     tool_caller: ToolCaller | None = None,
     checkpoint: RunCheckpoint | None = None,
     event_publisher: DurableRunEventPublisher | None = None,
@@ -1282,6 +1288,7 @@ async def _execute_dependency_plan(
                 plan_ref=graph.plan_id,
                 approval_waiter=approval_waiter,
                 notify=event,
+                clock=clock,
             )
         if task.join is not None and task.call is None and not task.prompt.strip():
             return _ControlExecution(dependency_outputs, "join")
@@ -1318,12 +1325,13 @@ async def _execute_dependency_plan(
                         "args_valid": True,
                     },
                 )
-                raw_result = await tool_caller(
-                    task.call.server,
-                    task.call.tool,
-                    arguments,
-                    task.task_id,
-                )
+                with clock.working():
+                    raw_result = await tool_caller(
+                        task.call.server,
+                        task.call.tool,
+                        arguments,
+                        task.task_id,
+                    )
                 result = _tool_result(raw_result)
                 if result.outcome == "refused":
                     raise ToolCallRefused(result.error or "tool call refused")
@@ -1822,6 +1830,7 @@ async def iterate_dependency_plan(
     emit: Callable[..., dict[str, Any]],
     *,
     deadline: float | None,
+    clock: RunClock | None = None,
     tool_caller: ToolCaller | None = None,
     checkpoint: RunCheckpoint | None = None,
     event_publisher: DurableRunEventPublisher | None = None,
@@ -1848,12 +1857,14 @@ async def iterate_dependency_plan(
         events.put_nowait(value)
         return value
 
+    own_clock = clock or RunClock()
+
     async def drive() -> None:
         try:
             # Own the deadline where work runs, not in the external reader's
             # task: a reader may pause indefinitely between iterator reads.
             scope = asyncio.timeout_at(deadline)
-            async with scope:
+            async with own_clock.limited(scope):
                 await _execute_dependency_plan(
                     agent,
                     plan,
@@ -1862,6 +1873,7 @@ async def iterate_dependency_plan(
                     attachments,
                     budget,
                     enqueue,
+                    own_clock,
                     tool_caller,
                     checkpoint,
                     event_publisher,
