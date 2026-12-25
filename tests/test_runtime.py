@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import shlex
 import shutil
 import stat
+import sys
 
 import pytest
 
@@ -93,7 +96,18 @@ async def test_write_rejects_symlink_escape(tmp_path):
     assert not (outside / "x.txt").exists()
 
 
-async def test_test_run_parses_pytest_summary(workspace):
+@pytest.fixture
+def python_of_this_run(tmp_path, monkeypatch):
+    """A workspace starts ``python`` by name; here that is the running interpreter."""
+    folder = tmp_path / "interpreter"
+    folder.mkdir()
+    script = folder / "python"
+    script.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n')
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{folder}{os.pathsep}{os.environ['PATH']}")
+
+
+async def test_test_run_parses_pytest_summary(python_of_this_run, workspace):
     await workspace.act(
         FileWriteAction(
             path="test_sample.py",
