@@ -51,22 +51,28 @@ async def apply_designation(
 ) -> tuple[Any, Designation]:
     """Ask the designation once and replace ``plan.tool_names`` with its tools.
 
-    A designated tool the host has not bound refuses
-    ``designation_unknown_tool``; engine codes pass through.
+    The engine designates only out of ``bound_tools``, the tools that the host has
+    bound for this person; an empty set designates none. Without a set the question
+    is not asked, because the engine would answer from every tool of the tenant. A
+    designated tool beyond the set refuses ``designation_unknown_tool``; engine
+    codes pass through.
     """
+    if bound_tools is None:
+        raise ConsumerRefused("designation_tools_not_given")
     answer = await engine_step.decide(
         port,
         KIND,
         {
             "task_embedding_ref": task_embedding_ref,
             "required_capabilities": sorted(required_capabilities),
+            "tools": sorted(bound_tools),
         },
         run_ref=request.run_id,
     )
     tools, why = _ids(answer.payload.get("tools"))
     agents, agent_why = _ids(answer.payload.get("agents"))
     skills, skill_why = _ids(answer.payload.get("skills"))
-    if bound_tools is not None and any(tool not in bound_tools for tool in tools):
+    if any(tool not in bound_tools for tool in tools):
         raise ConsumerRefused("designation_unknown_tool")
     designation = Designation(
         tools, agents, skills, {**why, **agent_why, **skill_why}, answer.record_digest

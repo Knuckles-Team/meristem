@@ -55,8 +55,40 @@ async def test_designated_tools_replace_the_plan_tools():
     assert raised.value.code == "designation_unknown_tool"
     with pytest.raises(EngineDecisionRefused):
         await dz.apply_designation(
-            request, _plan(), None, task_embedding_ref="e", required_capabilities=()
+            request,
+            _plan(),
+            None,
+            task_embedding_ref="e",
+            required_capabilities=(),
+            bound_tools=(),
         )
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R013.1")
+async def test_the_engine_is_asked_only_about_the_tools_of_this_run():
+    request = RunRequest("q", run_id="r1")
+
+    async def asked(tools, port):
+        await dz.apply_designation(
+            request,
+            _plan(),
+            port,
+            task_embedding_ref="e",
+            required_capabilities=(),
+            bound_tools=tools,
+        )
+        return port.calls[0][2]["tools"]
+
+    def port(*tools):
+        return ScriptedPort(capability_designation=answer({"tools": list(tools)}))
+
+    assert await asked({"t2", "t1"}, port("t1")) == ["t1", "t2"]
+    assert await asked((), port()) == []
+    unasked = port("t1")
+    with pytest.raises(ConsumerRefused) as raised:
+        await asked(None, unasked)
+    assert raised.value.code == "designation_tools_not_given"
+    assert unasked.calls == []
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R013.2")
@@ -68,6 +100,7 @@ async def test_one_outcome_per_designated_entry():
         port,
         task_embedding_ref="e",
         required_capabilities=(),
+        bound_tools={"t1", "t2"},
     )
     state = GraphState(run_id="r1", query="q")
     trace = await dz.report_capability_outcomes(
