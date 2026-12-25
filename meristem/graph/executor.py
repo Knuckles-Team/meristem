@@ -58,6 +58,7 @@ from .run_clock import (
     RunClock,
     RunOverdue,
     Spent,
+    ToolWork,
     Wait,
     place_of,
 )
@@ -943,8 +944,12 @@ class AgentRunExecutor:
         stream_observer: ModelStreamObserver | None = None,
         shared_execution: LiveSharedBudget | None = None,
         plan: RunPlan | None = None,
+        outer: ToolWork | None = None,
     ) -> RunResult:
-        """Run a request using trusted, per-call host capabilities."""
+        """Run a request using trusted, per-call host capabilities.
+
+        ``outer`` is the tool of another run that started this one.
+        """
         run_request = RunRequest(
             task=str(request.task),
             agent_name=str(getattr(request, "agent_name", "") or ""),
@@ -957,6 +962,7 @@ class AgentRunExecutor:
             metadata={"session": session} if session is not None else {},
             attachments=tuple(getattr(request, "attachments", ())),
             ports=self._ports,
+            outer=outer,
         )
         result = await run(
             run_request,

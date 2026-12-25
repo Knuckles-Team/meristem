@@ -15,7 +15,7 @@ from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 
 from meristem.graph import dependency
 from meristem.graph.budget import LiveSharedBudget
-from meristem.graph.executor import iterate_run
+from meristem.graph.executor import AgentRunExecutor, iterate_run
 from meristem.graph.run_clock import PlacedModel, RunClock, ToolWork
 from meristem.graph.state import (
     DependencyPlan,
@@ -432,6 +432,24 @@ def _lead(*inner: Any, model: Any = None) -> tuple[Any, Any]:
 async def test_a_lead_loses_no_time_while_its_sub_agents_only_wait() -> None:
     waits = [_model(LIMIT * 2)[0], _model(LIMIT * 2)[0]]
     assert (await _run(*_lead(*waits)))["status"] == "completed"
+
+
+async def test_a_run_of_the_executor_follows_the_tool_that_started_it() -> None:
+    works = _Works()
+
+    async def delegate() -> str:
+        plan = replace(
+            _plan(_model(LIMIT * 2)[0]), budget=RunBudget(timeout_seconds=30)
+        )
+        executor = AgentRunExecutor(ports=HostPorts())
+        work = works.current[-1]
+        return str(
+            await executor.execute_agent(RunRequest(task="t"), plan=plan, outer=work)
+        )
+
+    plan = _plan(_model(tool="delegate")[0], toolsets=(FunctionToolset([delegate]),))
+    ended = await _run(plan, HostPorts(tool_scope=works.scope))
+    assert ended["status"] == "completed"
 
 
 async def test_a_sub_agent_that_hangs_ends_its_lead_though_another_one_waits() -> None:
