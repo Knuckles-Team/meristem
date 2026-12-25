@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterable, Awaitable, Callable, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
@@ -226,14 +227,43 @@ class AnswerCutOff(UsageLimitExceeded):
         super().__init__("the answer of the model was cut off at its length limit")
 
 
+class AnswerFiltered(RuntimeError):
+    """The content filter of the model ended its answer."""
+
+    def __init__(self) -> None:
+        super().__init__("the answer of the model was ended by its content filter")
+
+
+class AnswerBroken(RuntimeError):
+    """The model ended its answer with an error."""
+
+    def __init__(self) -> None:
+        super().__init__("the answer of the model was ended by an error")
+
+
+#: The ends that leave only a part of an answer.
+_PARTS: Mapping[str, type[Exception]] = MappingProxyType(
+    {
+        "length": AnswerCutOff,
+        "content_filter": AnswerFiltered,
+        "error": AnswerBroken,
+    }
+)
+
+
 def whole(result: Any) -> Any:
     """``result`` of one agent run, when the last answer of the model is a whole one.
 
+    A model that names no end is believed: some never name one.
+
     Raises:
         AnswerCutOff: the model stopped at its length limit; no step may build on that.
+        AnswerFiltered: its content filter ended the answer.
+        AnswerBroken: it ended the answer with an error.
     """
-    if result.response.finish_reason == "length":
-        raise AnswerCutOff
+    part = _PARTS.get(result.response.finish_reason or "")
+    if part is not None:
+        raise part
     return result
 
 
@@ -327,7 +357,9 @@ async def run_step(
 
 
 __all__ = [
+    "AnswerBroken",
     "AnswerCutOff",
+    "AnswerFiltered",
     "DurableRunEventPublisher",
     "LineageBinding",
     "LineageIdentityError",

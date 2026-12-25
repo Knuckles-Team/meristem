@@ -26,13 +26,13 @@ CUT_OFF = "budget: the answer of the model was cut off at its length limit"
 class _Model:
     """Answers each request; the ones in ``cut`` end at the length limit."""
 
-    def __init__(self, *cut: int) -> None:
-        self.cut, self.asked = cut, 0
+    def __init__(self, *cut: int, end: Any = "length") -> None:
+        self.cut, self.end, self.asked = cut, end, 0
         self.model = FunctionModel(self.answer)
 
     async def answer(self, _messages: Any, _info: Any) -> ModelResponse:
         self.asked += 1
-        reason = "length" if self.asked in self.cut else "stop"
+        reason = self.end if self.asked in self.cut else "stop"
         return ModelResponse(
             parts=[TextPart(f"answer {self.asked}")], finish_reason=reason
         )
@@ -60,6 +60,25 @@ async def test_no_step_reads_a_cut_off_answer() -> None:
     assert result.status is RunStatus.STOPPED_BUDGET
     assert str(result.error).startswith(CUT_OFF)
     assert (result.output, model.asked) == ("", 1)
+
+
+@pytest.mark.parametrize(
+    ("end", "said"), [("content_filter", "its content filter"), ("error", "an error")]
+)
+async def test_an_answer_that_a_filter_or_an_error_ended_fails_the_run(
+    end: str, said: str
+) -> None:
+    for plan_of in (_chain, lambda m: RunPlan(model=m.model, steps=("t", "u"))):
+        model = _Model(1, end=end)
+        result = await run(RunRequest(task="t"), plan=plan_of(model))
+        assert (result.status, result.output) == (RunStatus.FAILED, "")
+        assert f"the answer of the model was ended by {said}" in str(result.error)
+        assert model.asked == 1
+
+
+async def test_a_model_that_names_no_end_is_believed() -> None:
+    result = await run(RunRequest(task="t"), plan=_chain(_Model(1, end=None)))
+    assert (result.status, result.output) == (RunStatus.COMPLETED, "answer 2")
 
 
 async def test_a_whole_answer_is_a_result_as_before() -> None:
