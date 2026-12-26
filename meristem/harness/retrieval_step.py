@@ -56,14 +56,11 @@ async def run_context_compile(
     """Send one ``ContextCompile`` request and render the served bundle.
 
     Items and citations keep the served order; the step chooses none of them.
-    A refusal code is returned to the model unchanged.
+    A refusal is no context: ``ConsumerRefused`` passes on and ends the run by name.
     """
-    try:
-        answer = await engine_step.read(
-            port, "ContextCompile", {"request": dict(request)}, run_ref=run_ref
-        )
-    except ConsumerRefused as refusal:
-        return refusal.code
+    answer = await engine_step.read(
+        port, "ContextCompile", {"request": dict(request)}, run_ref=run_ref
+    )
     lines = []
     for index, item in enumerate(answer.payload.get("items") or (), start=1):
         citation = item.get("citation")

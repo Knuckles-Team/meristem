@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
 from support.recorded_engine import RecordedEnginePort
 
 from meristem.harness.retrieval_step import run_context_compile
+from meristem.harness.run_lifecycle import ConsumerRefused
 
 REQUEST = {"budget_tokens": 4096}
 
@@ -39,5 +41,6 @@ async def test_retrieval_step_renders_context_compile_bundle():
     )
     text = await run_context_compile(port, REQUEST, run_ref="r1")
     assert text == "[1] second chosen first (doc-9)\n[2] then this"
-    refused = await run_context_compile(port, {"budget_tokens": 1}, run_ref="r1")
-    assert refused == "BUDGET_TOO_SMALL"
+    with pytest.raises(ConsumerRefused) as refused:
+        await run_context_compile(port, {"budget_tokens": 1}, run_ref="r1")
+    assert refused.value.code == "BUDGET_TOO_SMALL"

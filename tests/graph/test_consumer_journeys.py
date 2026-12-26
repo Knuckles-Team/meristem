@@ -282,8 +282,9 @@ async def test_retrieval_step_renders_context_compile_bundle():
         )
     )
     prompts.clear()
-    await execute(plan, {"context_compile": request})
-    assert prompts == ["WINDOW\n\nquestion"]
+    refused = await execute(plan, {"context_compile": request})
+    assert refused["status"] == "failed" and "WINDOW" in refused["error"]
+    assert prompts == []
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R068")
