@@ -24,8 +24,9 @@ __all__ = ["ClientSteps", "PersonWait"]
 PersonWait = Callable[[], AbstractContextManager[Any]]
 
 
-def _refused(reason: str, **more: str) -> str:
-    return json.dumps({"error": "client_capability_refused", "reason": reason, **more})
+def _refused(reason: str, limit: str) -> str:
+    told = {"error": "client_capability_refused", "reason": reason}
+    return json.dumps({**told, "limit": limit} if limit else told)
 
 
 class ClientSteps:
@@ -54,15 +55,20 @@ class ClientSteps:
         """One bounded tool step; ``work`` stands in for the plain forwarded call."""
         size = len(json.dumps(params, ensure_ascii=False).encode("utf-8"))
         outcome, output = "request_limit", ""
+        limit = self._limits.setting("request_bytes")
         if size <= self._limits.request_bytes:
             plain = partial(self._forward, method, params)
-            outcome, output = await _settled(work or plain)
+            outcome, output, limit = await self._settle(work or plain)
         self._emit(method, size, len(output.encode("utf-8")), outcome)
         if outcome == "completed":
             return self._limits.cut(output)
-        if outcome == "request_limit":
-            return _refused(outcome, limit=self._limits.setting("request_bytes"))
-        return _refused(outcome)
+        return _refused(outcome, limit)
+
+    async def _settle(self, work: Callable[[], Awaitable[Any]]) -> tuple[str, str, str]:
+        outcome, output, limit = await _settled(work)
+        if outcome == "timeout":
+            limit = self._limits.setting("timeout_seconds")
+        return outcome, output, limit
 
     async def _forward(self, method: str, params: dict[str, Any]) -> str:
         async with asyncio.timeout(self._limits.timeout_seconds):
@@ -108,21 +114,22 @@ class ClientSteps:
         return await self.step("terminal/create", params, work)
 
 
-async def _settled(work: Callable[[], Awaitable[Any]]) -> tuple[str, str]:
+async def _settled(work: Callable[[], Awaitable[Any]]) -> tuple[str, str, str]:
+    """The outcome, the answer, and the setting of a limit that was reached."""
     try:
         output = await work()
     except ClientCapabilityRefused as exc:
-        return exc.reason, ""
+        return exc.reason, "", exc.limit
     except TimeoutError:
         # The host may have dispatched the effect. Do not retry or claim rollback.
-        return "timeout", ""
+        return "timeout", "", ""
     except EditRefused:
         raise
     except Exception:
-        return "transport_error", ""
+        return "transport_error", "", ""
     if not isinstance(output, str):
-        return "invalid_response", ""
-    return "completed", output
+        return "invalid_response", "", ""
+    return "completed", output, ""
 
 
 def _emit(

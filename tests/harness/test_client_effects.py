@@ -193,3 +193,16 @@ async def test_a_new_file_and_every_place():
     assert await offered.edit_file("a", "x", "z", replace_all=True) == "written: a"
     assert client.files == {"a": "z z", "b": "new"}
     assert client.asked[0][1]["oldText"] is None
+
+
+@pytest.mark.spec("MERISTEM-RUN-R001.11.3")
+async def test_a_refusal_for_a_limit_of_the_host_names_its_setting():
+    class Narrow(Client):
+        async def permit(self, method, params):
+            raise ClientCapabilityRefused("request_limit", limit="ACP_FRAME_BYTES")
+
+    answer = json.loads(await tools(Narrow({"a": "one"})).write_file("a", "two"))
+    assert (answer["reason"], answer["limit"]) == ("request_limit", "ACP_FRAME_BYTES")
+    small = replace(LIMITS, request_bytes=8)
+    answer = json.loads(await tools(Client(), small).read_file("a long name"))
+    assert (answer["reason"], answer["limit"]) == ("request_limit", "ACP_REQUEST_BYTES")

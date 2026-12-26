@@ -186,9 +186,12 @@ class ClientCapabilityTransport(Protocol):
 
 
 class ClientCapabilityRefused(RuntimeError):
-    """Closed host refusal safe to return to a model without private details."""
+    """Closed host refusal safe to return to a model without private details.
 
-    def __init__(self, reason: str) -> None:
+    ``limit`` names the setting of the host whose value was reached, when one was.
+    """
+
+    def __init__(self, reason: str, *, limit: str = "") -> None:
         allowed = {
             "permission_required",
             "permission_denied",
@@ -199,8 +202,10 @@ class ClientCapabilityRefused(RuntimeError):
             "not_text",
             "file_changed",
             "outcome_unknown",
+            "request_limit",
         }
         self.reason = reason if reason in allowed else "authority_unavailable"
+        self.limit = limit
         super().__init__(self.reason)
 
 
