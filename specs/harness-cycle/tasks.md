@@ -149,6 +149,7 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T145 [US1] MERISTEM-HARNESS-CYCLE-R022.6 Fall back to full planning on abstain or failure. Size: S, 1 PR, 2 hours.
 - [ ] T146 [US1] MERISTEM-HARNESS-CYCLE-R022.7 Trace and report each reuse outcome. Size: S, 1 PR, 2 hours.
 - [ ] T147 [US1] MERISTEM-HARNESS-CYCLE-R022.8 Hot-path proof: a reused program skips planning against served answers. Size: S, 1 PR, 2 hours.
+- [ ] T9801 [US1] MERISTEM-HARNESS-CYCLE-R022.9 A stored program is a text that runs like one of the model. Next release.
 - [ ] T148 [US1] MERISTEM-HARNESS-CYCLE-R091 Emit a skill invocation event with no prompt text. Size: S, 1 PR, 2 hours.
 - [ ] T149 [US1] MERISTEM-HARNESS-CYCLE-R092 Report the session-cost delta around each skill invocation. Size: S, 1 PR, 2 hours.
 - [ ] T150 [US1] MERISTEM-HARNESS-CYCLE-R093 Bind the flag tool and the friction tool in every run. Size: S, 1 PR, 2 hours.

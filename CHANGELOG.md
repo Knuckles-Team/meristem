@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With a decision provider a missing setting is refused by name. An allocation without `candidate_slots_min` ends the evolution tick, and a sealed configuration without a threshold ends the run. The event `run_started` names the source in `settings`.
 - meristem now depends directly on `pydantic-monty`, the interpreter.
 
+### Known limits
+- A host can not offer stored programs yet. The settings `program_reuse` stay without effect in arbora, and the present step will be replaced.
+
 ### Fixed
 - When a stored program ends early, the model reads which call ended it and that the call may have been carried out.
 - An evaluation of a tool that the engine refused is no longer reported as stored.

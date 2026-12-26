@@ -64,6 +64,8 @@ Each call inside passes the same checks, limits and records as a call of its own
 that waits for a person waits in its line. `ProgramBounds` (`HarnessConfig.program`) sets
 time, memory, calls, changes and printed text for each program.
 
+The reuse of a stored program (`program_reuse`) is not offered by arbora yet. Each run writes its own program.
+
 The program is not Python of this process. An interpreter in a worker process runs it, with
 an empty environment and without a way to files, network or other programs. How much holds
 that wall depends on the system:
