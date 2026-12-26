@@ -29,12 +29,17 @@ class FlagToolUnbound(RuntimeError):
 def bind_knowledge_tools(plan: Any, ports: Any) -> Any:
     """Add both tools to the plan's tool set, even under ``allowed_tools``.
 
-    A plan with a received text-only constraint carries no tools, and a run
+    A plan with a received text-only constraint carries no tools, nor does one whose
+    host wants no tool of the harness (MERISTEM-RUN-R034.2), and a run
     whose host binds no native toolset has nothing to bind through; both stay
     unchanged. Otherwise the host must serve both tools or the plan refuses
     with ``FLAG_TOOL_UNBOUND`` before the run starts.
     """
-    if plan.execution_constraint == "text-only" or ports.native is None:
+    if (
+        plan.execution_constraint == "text-only"
+        or not plan.harness.own_tools
+        or ports.native is None
+    ):
         return plan
     require_knowledge_tools(tuple(ports.native_tool_names()))
     names = tuple(plan.tool_names)

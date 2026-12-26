@@ -366,6 +366,9 @@ class HarnessConfig:
     #: the run ends; zero means never (MERISTEM-RUN-R035).
     repeated_call_hint: int = 3
     repeated_call_end: int = 10
+    #: ``False`` for a run that only writes from what it was given: the harness then adds
+    #: no tool of its own, so the model is offered none (MERISTEM-RUN-R034.2).
+    own_tools: bool = True
 
 
 @dataclass(frozen=True, slots=True)

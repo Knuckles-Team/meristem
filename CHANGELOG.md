@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A step of a received plan can run as an agent of its own. The step names the agent in one definition, and the host starts it through the new port `HostPorts.agent_steps`. Independent agents work side by side, ready steps start by the rank of the plan, and a step without a result skips only what needs it. A restored run asks again only for the child that was at work.
 - A paused run starts no step of its plan. The host holds it with the new port `HostPorts.step_gate`; steps at work end and are recorded, and the time limit of the run stands still.
 - A run that sends the same call again and gets the same answer is told so, and then ends with its own reason. `HarnessConfig.repeated_call_hint` and `repeated_call_end` set the bounds.
+- With `HarnessConfig.own_tools=False` the harness adds no tool of its own, for a run that only writes the answer.
 - An answer of a tool that is too large for the model is kept for the run. The model gets its size, its shape and a first page, and reads on with the new tool `read_answer`, by place, position or words. When all answers together grow too large, the oldest are set aside and stay readable. The host sets both bounds with `tool_answer_chars` and `tool_history_chars`.
 
 ## [6.1.4] - 2026-12-22

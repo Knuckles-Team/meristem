@@ -231,6 +231,11 @@
   - Outcome: The run must start nothing until the host lets it go on.
   - Refusal triggers: none.
   - Accept: `pytest tests/graph/test_agent_steps.py -q`.
+- [x] T108 [US1] MERISTEM-RUN-R034.2 Offer no tool to a run that only writes the answer.
+  - Files: edits: `meristem/graph/executor.py`, `meristem/graph/state.py`, `meristem/harness/knowledge_tools.py`, `tests/graph/test_agent_steps.py`.
+  - Outcome: The model must be offered no tool that the host did not name.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/graph/test_agent_steps.py -q`.
 - [x] T106 [US1] MERISTEM-RUN-R035 Notice the same call with the same answer.
   - Files: new: `meristem/harness/repeated_calls.py`, edits: `meristem/graph/executor.py`, `meristem/graph/state.py`, new: `tests/harness/test_repeated_calls.py`.
   - Outcome: The run must end with its own reason.

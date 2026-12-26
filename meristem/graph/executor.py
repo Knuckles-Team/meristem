@@ -148,12 +148,15 @@ def build_agent(
             RepeatedCalls(
                 plan.harness.repeated_call_hint, plan.harness.repeated_call_end
             ),
+        ]
+    )
+    if plan.execution_constraint != "text-only" and plan.harness.own_tools:
+        capabilities.append(
             PlanScaffold(
                 scaffold if scaffold is not None else host_ports.PlanState(),
                 publisher,
-            ),
-        ]
-    )
+            )
+        )
     if shared_budget is not None:
         capabilities.append(shared_budget)
     if active_input is not None:

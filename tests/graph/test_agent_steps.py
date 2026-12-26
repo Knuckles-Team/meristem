@@ -16,9 +16,12 @@ import ports_support as support
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.tools import Tool
+from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.graph import (
     DependencyPlan,
+    HarnessConfig,
     RunBudget,
     RunPlan,
     RunStatus,
@@ -608,3 +611,44 @@ async def test_a_host_can_end_a_paused_run():
     support.PORTS.step_gate = too_long
     await refused(plan_of(agent("a")), "PAUSED_TOO_LONG")
     assert not host.steps
+
+
+class NativeTools:
+    """A host that serves both knowledge tools."""
+
+    def available_tools(self) -> list[str]:
+        return ["knowledge_flag", "skills_friction_report"]
+
+    def build_toolset(self, names: list[str], _toolset_id: str) -> FunctionToolset[Any]:
+        def served(target: str) -> str:
+            """Say something about a target."""
+            return target
+
+        return FunctionToolset([Tool(served, name=name) for name in names])
+
+
+@pytest.mark.spec("MERISTEM-RUN-R034.2")
+@pytest.mark.parametrize("own_tools", [False, True])
+async def test_the_run_that_writes_the_answer_is_offered_no_tool(
+    own_tools, monkeypatch
+):
+    Host()
+    monkeypatch.setattr(support.PORTS, "native", NativeTools())
+    offered: list[set[str]] = []
+
+    def model(_messages: list[Any], info: Any) -> ModelResponse:
+        offered.append({tool.name for tool in info.function_tools})
+        return ModelResponse(parts=[TextPart("the answer")])
+
+    plan = plan_of(
+        agent("a"),
+        answer("a"),
+        model=model,
+        harness=HarnessConfig(own_tools=own_tools),
+    )
+    # The host decides the plan, as in a served run.
+    monkeypatch.setattr(support.PORTS, "decide", lambda _request: plan)
+    result = await run(support.request("question", run_id="same-run"))
+    assert result.output == "the answer"
+    added = {"update_plan", "knowledge_flag", "skills_friction_report"}
+    assert offered == [added if own_tools else set()]
