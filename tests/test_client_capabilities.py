@@ -119,7 +119,14 @@ async def test_real_run_binds_only_selected_tool(
 
 @pytest.mark.spec("MERISTEM-RUN-R001.11")
 @pytest.mark.parametrize(
-    "reason", ["permission_required", "permission_denied", "client_disconnected"]
+    "reason",
+    [
+        "permission_required",
+        "permission_denied",
+        "client_disconnected",
+        "not_allowed",
+        "invalid_response",
+    ],
 )
 async def test_refusal_never_approves_or_retries(reason, events):
     transport = Transport(refusal=reason)
