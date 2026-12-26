@@ -54,6 +54,7 @@
         "meristem/harness/plan_runtime.py",
         "meristem/harness/quality_gates.py",
         "meristem/harness/refused_calls.py",
+        "meristem/harness/repeated_calls.py",
         "meristem/harness/replay.py",
         "meristem/harness/rules.py",
         "meristem/harness/run_lifecycle.py",

@@ -362,6 +362,10 @@ class HarnessConfig:
     #: model, in characters. The rest is kept for the run (MERISTEM-RUN-R033).
     tool_answer_chars: int = 24_000
     tool_history_chars: int = 400_000
+    #: After how many equal calls with equal answers the model is told, and after how many
+    #: the run ends; zero means never (MERISTEM-RUN-R035).
+    repeated_call_hint: int = 3
+    repeated_call_end: int = 10
 
 
 @dataclass(frozen=True, slots=True)

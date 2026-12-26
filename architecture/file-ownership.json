@@ -247,6 +247,11 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/harness/repeated_calls.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/harness/replay.py",
       "disposition": "keep",
       "owner": "meristem"

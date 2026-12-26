@@ -231,8 +231,8 @@
   - Outcome: The run must start nothing until the host lets it go on.
   - Refusal triggers: none.
   - Accept: `pytest tests/graph/test_agent_steps.py -q`.
-- [ ] T106 [US1] MERISTEM-RUN-R035 Notice the same call with the same answer.
-  - Files: edits: `meristem/harness/refused_calls.py`, new: `tests/harness/test_repeated_calls.py`.
+- [x] T106 [US1] MERISTEM-RUN-R035 Notice the same call with the same answer.
+  - Files: new: `meristem/harness/repeated_calls.py`, edits: `meristem/graph/executor.py`, `meristem/graph/state.py`, new: `tests/harness/test_repeated_calls.py`.
   - Outcome: The run must end with its own reason.
   - Refusal triggers: none.
   - Accept: `pytest tests/harness/test_repeated_calls.py -q`.

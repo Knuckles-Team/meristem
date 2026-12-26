@@ -39,6 +39,7 @@ from meristem.harness.large_answers import LargeAnswers
 from meristem.harness.plan_runtime import PlanScaffold
 from meristem.harness.program_reuse import report_reuse, reuse_program
 from meristem.harness.refused_calls import RefusedCalls
+from meristem.harness.repeated_calls import RepeatedCalls
 from meristem.harness.run_lifecycle import RunLifecycle
 from meristem.harness.study_intake import STUDY_SOURCE_KINDS, admit_study_sources
 
@@ -143,6 +144,10 @@ def build_agent(
             ),
             # Before the scaffold, which takes earlier refusals out of the history.
             RefusedCalls(),
+            # After the large answers in this list, so that it sees them whole.
+            RepeatedCalls(
+                plan.harness.repeated_call_hint, plan.harness.repeated_call_end
+            ),
             PlanScaffold(
                 scaffold if scaffold is not None else host_ports.PlanState(),
                 publisher,
