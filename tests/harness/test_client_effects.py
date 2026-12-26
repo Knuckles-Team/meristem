@@ -28,8 +28,12 @@ class Client:
         self.calls = []
         self.think = 0.0
         self.between = []
+        #: The files whose reading this host asks about.
+        self.secrets = set()
 
     async def permit(self, method, params):
+        if method == "fs/read_text_file" and params["path"] not in self.secrets:
+            return
         await asyncio.sleep(self.think)
         self.asked.append((method, dict(params)))
         if self.between:
@@ -88,19 +92,34 @@ async def test_the_time_a_person_needs_is_in_no_limit():
 
 
 @pytest.mark.spec("MERISTEM-RUN-R001.11.1")
+async def test_a_read_that_the_host_asks_about_waits_for_its_yes_without_a_limit():
+    client = Client({".env": "KEY=1", "a": "one"})
+    client.secrets.add(".env")
+    client.think = 4 * LIMITS.timeout_seconds
+    offered = tools(client)
+    assert await offered.read_file("a") == "one"
+    assert client.asked == []
+    assert await offered.read_file(".env") == "KEY=1"
+    assert client.asked == [("fs/read_text_file", {"path": ".env"})]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R001.11.1")
 async def test_a_no_starts_nothing():
     class No(Client):
         async def permit(self, method, params):
-            raise ClientCapabilityRefused("permission_denied")
+            if method != "fs/read_text_file" or params["path"] in self.secrets:
+                raise ClientCapabilityRefused("permission_denied")
 
-    client = No({"a": "one"})
+    client = No({"a": "one", ".env": "KEY=1"})
+    client.secrets.add(".env")
     offered = tools(client)
     for answer in (
         await offered.write_file("a", "two"),
         await offered.run_command("make"),
+        await offered.read_file(".env"),
     ):
         assert json.loads(answer)["reason"] == "permission_denied"
-    assert client.files == {"a": "one"}
+    assert client.files == {"a": "one", ".env": "KEY=1"}
     assert client.calls == ["fs/read_text_file"]
 
 

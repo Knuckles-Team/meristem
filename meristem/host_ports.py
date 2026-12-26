@@ -176,7 +176,10 @@ class ClientCapabilityTransport(Protocol):
     """One host-bound client session; the host owns grants and approval state."""
 
     async def permit(self, method: str, params: Mapping[str, Any]) -> None:
-        """Wait for the yes to exactly this effect, as long as a person needs.
+        """Wait for the yes to exactly this step, as long as a person needs.
+
+        A read is announced too: the host asks about a file with secrets and lets every
+        other read pass at once.
 
         The yes covers one ``call`` with equal arguments. Raise
         ``ClientCapabilityRefused`` when there is none.

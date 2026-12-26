@@ -73,10 +73,11 @@ class ClientCapabilityToolset(FunctionToolset[Any]):
         """Read text from the connected client's workspace.
 
         ``line`` is the first line to read, counted from 1, and ``limit`` how many lines.
+        A person may be asked before a file that holds secrets is read.
         """
         wanted = {"path": path, "line": line, "limit": limit}
         params = {key: value for key, value in wanted.items() if value is not None}
-        return await self._steps.step("fs/read_text_file", params)
+        return await self._steps.change("fs/read_text_file", params)
 
     async def list_files(self, path: str = ".") -> str:
         """List the files below a folder of the client's workspace."""

@@ -87,7 +87,7 @@ class ClientSteps:
         self, path: str, asked: dict[str, Any], change: Callable[[str | None], str]
     ) -> str:
         async def read(name: str) -> str:
-            return await self._forward("fs/read_text_file", {"path": name})
+            return await self._effect("fs/read_text_file", {"path": name})
 
         async def work() -> str:
             write = partial(self._effect, "fs/write_text_file")
@@ -100,7 +100,7 @@ class ClientSteps:
             return json.dumps({"error": "edit_refused", "reason": str(refusal)})
 
     async def change(self, method: str, params: dict[str, Any]) -> str:
-        """One effect that is a single call on the client."""
+        """One step that is a single call on the client and may need a yes first."""
         return await self.step(method, params, partial(self._effect, method, params))
 
     async def command(self, asked: dict[str, Any]) -> str:

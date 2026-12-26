@@ -18,6 +18,9 @@ class Transport:
     def __init__(self):
         self.calls = []
 
+    async def permit(self, method, params):
+        """A plain read passes at once."""
+
     async def call(self, method, params):
         self.calls.append((method, params))
         return "client reply"
