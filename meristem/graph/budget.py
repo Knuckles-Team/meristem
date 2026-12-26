@@ -17,7 +17,7 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import RunUsage, UsageLimits
 
-from meristem.harness.program_bounds import PROGRAM_TOOL
+from meristem.harness.program_calls import INSIDE, InsideCount
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import (
     EngineAnswer,
@@ -101,6 +101,7 @@ class SharedBudget(AbstractCapability[Any]):
         initial_usage: RunUsage | None = None,
     ) -> None:
         self.usage = RunUsage()
+        self.inside = InsideCount()
         if initial_usage is not None:
             self.usage.incr(initial_usage)
         self._has_initial_usage = initial_usage is not None
@@ -203,8 +204,8 @@ class SharedBudget(AbstractCapability[Any]):
         tool_def: ToolDefinition,
         args: dict[str, Any],
     ) -> dict[str, Any]:
-        if tool_def.name != PROGRAM_TOOL:
-            # A program is no tool of its own: the calls inside count.
+        if INSIDE not in (ctx.metadata or {}):
+            # The calls inside of a program have a count of their own.
             self._reserve_tool_call(None)
         return args
 
@@ -309,6 +310,7 @@ class _SharedBudgetView(SharedBudget):
     def __init__(self, owner: LiveSharedBudget) -> None:
         self._owner = owner
         self.usage = RunUsage()
+        self.inside = InsideCount(tree=owner.inside)
         self.limits = owner.limits
         self.slots = owner.slots
 
@@ -331,7 +333,7 @@ class _SharedBudgetView(SharedBudget):
         tool_def: ToolDefinition,
         args: dict[str, Any],
     ) -> dict[str, Any]:
-        if tool_def.name != PROGRAM_TOOL:
+        if INSIDE not in (ctx.metadata or {}):
             self._owner._reserve_tool_call(self.usage)
         return args
 

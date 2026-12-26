@@ -306,7 +306,7 @@ class LargeAnswers(AbstractCapability[Any]):
         result: Any,
     ) -> Any:
         """Give the model a first page in the place of an answer that is too large."""
-        if self._programs.around(ctx, call) is not None:
+        if self._programs.around(ctx) is not None:
             # A program gets each answer whole; only its last line reaches the model.
             return result
         if isinstance(result, ToolReturn) and not _holds_media(result.return_value):

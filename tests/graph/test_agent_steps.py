@@ -447,7 +447,7 @@ async def stopped_while_c_works(host: Host) -> str:
     host.ends = {
         "a": AgentStepResult(
             "done", "part", output_ref="whole:a", child_run_id="run/a",
-            usage={"requests": 2, "input_tokens": 7},
+            usage={"requests": 2, "input_tokens": 7, "program_reads": 5},
         ),
         "b": FAILED,
     }  # fmt: skip
@@ -484,6 +484,7 @@ async def test_a_restored_run_asks_again_only_for_the_child_at_work():
     assert host.steps[1].inputs["a"] == StepOutput("done", "part", "", "whole:a")
     # Two requests of the child of ``a`` and the one of the answer; nothing twice.
     assert result.usage["requests"] == 3
+    assert result.program_calls == {"program_reads": 5, "program_changes": 0}
     kept = json.loads(store.content or "")
     assert kept["step_ends"]["a"]["child_run_id"] == "run/a"
     assert kept["step_ends"]["b"]["reason"] == "agent_gone"

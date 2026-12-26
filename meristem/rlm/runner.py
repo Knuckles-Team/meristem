@@ -42,7 +42,7 @@ from meristem.graph.state import RunBudget, RunEvent, RunRequest, RunStatus, tra
 from meristem.harness.conversation_history import read_recursive_run_history
 from meristem.harness.program_bounds import ProgramBounds
 from meristem.harness.program_calls import OpenPrograms
-from meristem.harness.program_tool import program_tool, with_program
+from meristem.harness.program_tool import program_tool
 from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused, HostPorts
@@ -184,7 +184,11 @@ def _agent(
             ClockedTools(clock, programs),
             RefusedCalls(programs),
             *program_tool(
-                ProgramBounds(), workers_of(ports), programs, waits=clock.waiting
+                ProgramBounds(),
+                workers_of(ports),
+                programs,
+                budget.inside,
+                waits=clock.waiting,
             ),
         ],
     )
@@ -310,11 +314,9 @@ def _prompt(task: str, env: _Env) -> str:
 
 
 async def _run_level(task: str, env: _Env, output_type: Any) -> Any:
-    limits = with_program(
-        UsageLimits(
-            request_limit=None,
-            tool_calls_limit=env.budget.limits.tool_calls_limit,
-        )
+    limits = UsageLimits(
+        request_limit=None,
+        tool_calls_limit=env.budget.limits.tool_calls_limit,
     )
     with env.clock.waiting():
         await workers_of(env.ports).require(())

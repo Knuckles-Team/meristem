@@ -39,9 +39,9 @@ from meristem.harness.knowledge_tools import bind_knowledge_tools
 from meristem.harness.large_answers import LargeAnswers
 from meristem.harness.opening import keep_run, missing_ports, open_run
 from meristem.harness.plan_runtime import PlanScaffold
-from meristem.harness.program_calls import OpenPrograms
+from meristem.harness.program_calls import InsideCount, OpenPrograms
 from meristem.harness.program_reuse import report_reuse, reuse_program
-from meristem.harness.program_tool import Show, program_tool, with_program
+from meristem.harness.program_tool import Show, program_tool
 from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.repeated_calls import RepeatedCalls
 from meristem.harness.run_lifecycle import RunLifecycle
@@ -133,6 +133,7 @@ def build_agent(
     active_input: Any = None,
     clock: RunClock | None = None,
     show_call: Show | None = None,
+    inside: InsideCount | None = None,
 ) -> Agent[GraphDeps, Any]:
     """One pydantic-ai agent bound to the plan's model, instructions and tools."""
     ports = ports if ports is not None else host_ports.HostPorts()
@@ -220,6 +221,7 @@ def build_agent(
             plan.harness.program,
             workers_of(ports),
             programs,
+            InsideCount() if inside is None else inside,
             show=show_call,
             reads_only=ports.reads_only,
             more_changes=ports.more_changes,
@@ -244,7 +246,7 @@ def _limits(plan: RunPlan) -> UsageLimits:
         tool_calls_limit=plan.budget.tool_calls_limit,
         total_tokens_limit=plan.budget.total_tokens_limit,
     )
-    return with_program(limits) if has_tools(plan) else limits
+    return limits
 
 
 def _text(output: Any) -> str:
@@ -571,6 +573,11 @@ async def iterate_run(
                 or checkpoint is not None
                 else None
             )
+            if shared_budget is not None:
+                shared_budget.inside.add(
+                    reads=state.inside.reads, changes=state.inside.changes
+                )
+                state.inside = shared_budget.inside
             if has_initial_usage:
                 assert shared_budget is not None
                 elapsed = (
@@ -738,6 +745,7 @@ async def iterate_run(
                                 shared_budget=shared_budget,
                                 active_input=active_input,
                                 clock=clock,
+                                inside=state.inside,
                                 show_call=CallsInside(
                                     event_publisher, child_records, state, clock
                                 ),
@@ -951,6 +959,7 @@ def _result(state: GraphState) -> dict[str, Any]:
         metrics=state.metrics.snapshot(),
         media_fallbacks=state.media_fallbacks,
         held_output=state.held_output,
+        program_calls=state.inside.fields,
     ).as_dict()
 
 

@@ -369,11 +369,18 @@ async def test_tool_reservations_are_shared_across_parallel_children(
     @toolset.tool_plain
     async def effect() -> str:
         effects.append("effect")
+        happened.set()
         return "done"
+
+    happened, asked = asyncio.Event(), []
 
     async def model(messages, info):
         if getattr(messages[-1].parts[-1], "part_kind", "") == "tool-return":
             return ModelResponse(parts=[TextPart("done")])
+        asked.append("asked")
+        if len(asked) > 1:
+            # The end of the run would take the first program with it before its effect.
+            await happened.wait()
         return ModelResponse(parts=[program_support.call("effect", {})])
 
     result = await run(
@@ -1421,7 +1428,7 @@ async def test_unspecified_parallel_tool_limit_refuses_oversized_batch_before_fa
 
     async def model(messages, info):
         return ModelResponse(
-            parts=[program_support.call("effect", {}) for _ in range(52)]
+            parts=[program_support.call("effect", {}) for _ in range(51)]
         )
 
     result = await run(

@@ -22,6 +22,7 @@ from pydantic_ai.usage import RunUsage
 from meristem.harness.coding_toolset import CodingConfig
 from meristem.harness.held_item import HeldOutputConfig
 from meristem.harness.program_bounds import ProgramBounds
+from meristem.harness.program_calls import InsideCount
 from meristem.host_ports import (
     AgentPin,
     ClientCapabilityTransport,
@@ -572,6 +573,8 @@ class GraphState:
     step: int = 0
     outputs: list[str] = field(default_factory=list)
     usage: dict[str, int] = field(default_factory=dict)
+    #: What the programs of the run called, apart from the calls of the model.
+    inside: InsideCount = field(default_factory=InsideCount)
     error: str | None = None
     scaffold: PlanState | None = None
     metrics: RunMetrics = field(default_factory=RunMetrics)
@@ -649,6 +652,8 @@ class RunResult:
     metrics: Mapping[str, Any] = field(default_factory=dict)
     media_fallbacks: int = 0
     held_output: Mapping[str, Any] | None = None
+    #: ``program_reads`` and ``program_changes``: the calls inside of programs.
+    program_calls: Mapping[str, int] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
         """The public wire form; the status travels as its enum value."""
@@ -669,6 +674,11 @@ class RunResult:
             **(
                 {"held_output": dict(self.held_output)}
                 if self.held_output is not None
+                else {}
+            ),
+            **(
+                {"program_calls": dict(self.program_calls)}
+                if any(self.program_calls.values())
                 else {}
             ),
         }
@@ -693,6 +703,7 @@ def _result_from_dict(data: Mapping[str, Any]) -> RunResult:
         execution_mode=data["execution_mode"],
         metrics=dict(data["metrics"]),
         held_output=data.get("held_output"),
+        program_calls=dict(data.get("program_calls") or {}),
     )
 
 

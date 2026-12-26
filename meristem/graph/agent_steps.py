@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic_ai.usage import RunUsage
 
+from meristem.harness.program_calls import InsideCount
 from meristem.host_ports import (
     AgentPin,
     AgentStep,
@@ -33,6 +34,7 @@ ARM_NOT_TAKEN = "arm_not_taken"
 
 _STATUSES = frozenset({"done", "failed", "refused", "cancelled"})
 _USAGE = ("requests", "tool_calls", "input_tokens", "output_tokens")
+_INSIDE = ("program_reads", "program_changes")
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +85,14 @@ def child_usage(result: AgentStepResult) -> RunUsage:
     )
 
 
+def count_inside(result: AgentStepResult, inside: InsideCount) -> None:
+    """Count what the programs of a step called, for the tree that it stands in."""
+    used = result.usage
+    inside.add(
+        reads=used.get("program_reads", 0), changes=used.get("program_changes", 0)
+    )
+
+
 def _require_answer(value: Any) -> AgentStepResult:
     """Refuse an answer of the host that is none; nothing of it is guessed."""
     if not isinstance(value, AgentStepResult) or value.status not in _STATUSES:
@@ -92,7 +102,7 @@ def _require_answer(value: Any) -> AgentStepResult:
         raise TypeError("an end of an agent step holds text only")
     if not isinstance(value.usage, Mapping) or any(
         type(value.usage.get(name, 0)) is not int or value.usage.get(name, 0) < 0
-        for name in _USAGE
+        for name in (*_USAGE, *_INSIDE)
     ):
         raise ValueError("the usage of an agent step is not a count")
     if value.status != "done" and not value.reason.strip():

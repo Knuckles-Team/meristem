@@ -16,7 +16,6 @@ from pydantic_ai import Agent, BinaryContent
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.usage import UsageLimits
 
-from meristem.harness.program_tool import with_program
 from meristem.harness.tool_action_guard import ToolActionRefused, admit_tool_action
 from meristem.host_ports import (
     AgentStep,
@@ -35,6 +34,7 @@ from meristem.host_ports import (
 from .agent_steps import (
     AgentExecution,
     child_usage,
+    count_inside,
     end_record,
     is_pin,
     pin_fields,
@@ -75,7 +75,6 @@ from .state import (
     ToolCallFailed,
     ToolCallRefused,
     ToolStep,
-    has_tools,
     transition,
 )
 
@@ -1569,7 +1568,7 @@ async def _execute_dependency_plan(
             event_fields={"task_id": task.task_id},
             after_result=after_prompt,
             deps=deps,
-            usage_limits=with_program(tools_limit) if has_tools(plan) else tools_limit,
+            usage_limits=tools_limit,
         )
 
     async def completed(key: str, result: Any) -> tuple[str, ...]:
@@ -1643,6 +1642,7 @@ async def _execute_dependency_plan(
             # Counted with the record of the end and no sooner: a snapshot between
             # the two would make a restored run count it again.
             try:
+                count_inside(result.result, budget.inside)
                 budget.add_child(child_usage(result.result))
             except UsageLimitExceeded:
                 fields = agent_fields(key, result)
@@ -1708,6 +1708,7 @@ async def _execute_dependency_plan(
             status=result.result.status,
             **agent_fields(key, result),
         )
+        count_inside(result.result, budget.inside)
         budget.add_child(child_usage(result.result))
         gone = [key]
         stack = [key]

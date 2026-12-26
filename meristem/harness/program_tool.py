@@ -19,15 +19,17 @@ from typing import Any
 
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, WrapToolExecuteHandler
-from pydantic_ai.exceptions import ModelRetry, ToolRetryError, UsageLimitExceeded
+from pydantic_ai.exceptions import ModelRetry, ToolRetryError
 from pydantic_ai.messages import ToolCallPart, ToolReturn
 from pydantic_ai.tools import ToolDefinition
-from pydantic_ai.usage import UsageLimits
+from pydantic_ai.toolsets import AbstractToolset, ToolsetTool, WrapperToolset
 from pydantic_ai_harness import CodeMode
 from pydantic_core import to_jsonable_python
 
 from meristem.harness.program_bounds import PROGRAM_TOOL, ProgramBounds
 from meristem.harness.program_calls import (
+    INSIDE,
+    InsideCount,
     OpenPrograms,
     Program,
     ShownCall,
@@ -51,7 +53,6 @@ from meristem.runtime.program_pool import (
 __all__ = [
     "ProgramCalls",
     "program_tool",
-    "with_program",
 ]
 
 Show = Callable[[ShownCall], Awaitable[None]]
@@ -68,6 +69,7 @@ class ProgramCalls(AbstractCapability[Any]):
 
     bounds: ProgramBounds
     programs: OpenPrograms
+    inside: InsideCount
     show: Show | None = None
     reads_only: ReadsOnly | None = None
     more_changes: MoreChanges | None = None
@@ -89,16 +91,19 @@ class ProgramCalls(AbstractCapability[Any]):
         """Open a program, or follow one call inside of it."""
         if tool_def.name == PROGRAM_TOOL:
             return await self._run(ctx, call, args, handler)
-        program = self.programs.around(ctx, call)
+        program = self.programs.around(ctx)
         if program is None:
-            _within_limit(ctx)
             return await handler(args)
         if program.ended is not None:
             raise program.ended
-        if not self._only_reads(tool_def, args):
+        if self._only_reads(tool_def, args):
+            self.inside.take(call.tool_name, self.bounds, reads=True)
+        else:
             await self._count_change(program, call.tool_name)
         try:
-            return await self._followed(program, call, args, handler)
+            result = await self._followed(program, call, args, handler)
+            program.counted += 1
+            return result
         except (ModelRetry, ToolRetryError):
             raise
         except Exception as error:
@@ -119,7 +124,11 @@ class ProgramCalls(AbstractCapability[Any]):
             args = {**args, "restart": True}
         with self.programs.opened(ctx, call, self.bounds.changes) as program:
             try:
-                answer = await handler(args)
+                try:
+                    answer = await handler(args)
+                finally:
+                    # The bound of the model's calls counts the program alone.
+                    ctx.usage.tool_calls -= program.counted
             except (ModelRetry, ToolRetryError) as fault:
                 if (unavailable := _no_worker(fault)) is not None:
                     # Another program would meet the same, so the run ends by name.
@@ -138,8 +147,6 @@ class ProgramCalls(AbstractCapability[Any]):
             if program.ended is not None:
                 # The program caught the end of the run as an error; it stays the end.
                 raise program.ended
-        # The framework counts this call too, when it has ended.
-        ctx.usage.tool_calls -= 1
         return _slim(answer, self.bounds.printed_chars)
 
     async def _count_change(self, program: Program, tool: str) -> None:
@@ -154,6 +161,7 @@ class ProgramCalls(AbstractCapability[Any]):
                     f"{tool} was not sent: this program may send at most "
                     f"{program.allowed} calls that change something"
                 )
+            self.inside.take(tool, self.bounds, reads=False)
             program.changes += 1
 
     async def _followed(
@@ -272,19 +280,38 @@ def _advice(
     return "\n\n" + "\n".join(lines) if lines else ""
 
 
-def _within_limit(ctx: RunContext[Any]) -> None:
-    """The bound of calls for a tool outside; see :func:`with_program`."""
-    most = None if ctx.usage_limits is None else ctx.usage_limits.tool_calls_limit
-    if most is not None and ctx.usage.tool_calls + 1 >= most:
-        raise UsageLimitExceeded(
-            f"The next tool call would exceed the tool_calls_limit of {most - 1}"
-        )
+class _Inside(WrapperToolset[Any]):
+    """Marks what a program calls, and keeps it out of the bound for the model's calls.
+
+    That bound counts what the model asked for. One program does the work of many such
+    calls, so the calls inside have their own count, see :class:`InsideCount`.
+    """
+
+    async def call_tool(
+        self,
+        name: str,
+        tool_args: dict[str, Any],
+        ctx: RunContext[Any],
+        tool: ToolsetTool[Any],
+    ) -> Any:
+        if name == PROGRAM_TOOL:
+            limits = ctx.usage_limits
+            ctx = replace(
+                ctx,
+                usage_limits=limits and replace(limits, tool_calls_limit=None),
+                metadata={**(ctx.metadata or {}), INSIDE: ctx.tool_call_id},
+            )
+        return await super().call_tool(name, tool_args, ctx, tool)
 
 
-def with_program(limits: UsageLimits) -> UsageLimits:
-    """``limits`` for the framework, which counts a program as one more call."""
-    most = limits.tool_calls_limit
-    return limits if most is None else replace(limits, tool_calls_limit=most + 1)
+class _Programs(CodeMode[Any]):
+    """The program tool of the library with our mark around it."""
+
+    def get_wrapper_toolset(
+        self, toolset: AbstractToolset[Any]
+    ) -> AbstractToolset[Any] | None:
+        inner = super().get_wrapper_toolset(toolset)
+        return None if inner is None else _Inside(inner)
 
 
 def _goes_inside(ctx: RunContext[Any], tool_def: ToolDefinition) -> bool:
@@ -295,6 +322,7 @@ def program_tool(
     bounds: ProgramBounds,
     workers: ProgramWorkers,
     programs: OpenPrograms,
+    inside: InsideCount,
     *,
     show: Show | None = None,
     reads_only: ReadsOnly | None = None,
@@ -307,7 +335,7 @@ def program_tool(
         return RunWorkers(workers, HELPERS, HELPER_TYPES, waits)
 
     return [
-        CodeMode(
+        _Programs(
             tools=_goes_inside,
             max_retries=bounds.faults,
             max_tool_calls=bounds.calls,
@@ -318,5 +346,5 @@ def program_tool(
             },
             monty_sandbox=pool,
         ),
-        ProgramCalls(bounds, programs, show, reads_only, more_changes),
+        ProgramCalls(bounds, programs, inside, show, reads_only, more_changes),
     ]

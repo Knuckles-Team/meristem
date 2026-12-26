@@ -22,9 +22,11 @@ from pydantic_ai.tools import Tool
 from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.core import program_worker
+from meristem.graph.budget import LiveSharedBudget
 from meristem.graph.executor import run
 from meristem.graph.state import (
     HarnessConfig,
+    RunBudget,
     RunPlan,
     RunRequest,
     RunResult,
@@ -63,6 +65,8 @@ class _Talk:
         tools: Sequence[Tool[Any]],
         bounds: ProgramBounds | None = None,
         ports: HostPorts | None = None,
+        budget: RunBudget | None = None,
+        shared: LiveSharedBudget | None = None,
         **harness: Any,
     ) -> RunResult:
         plan = RunPlan(
@@ -70,9 +74,12 @@ class _Talk:
             steps=("go",),
             toolsets=(FunctionToolset(list(tools)),) if tools else (),
             harness=HarnessConfig(program=bounds or ProgramBounds(), **harness),
+            budget=budget or RunBudget(),
         )
         given: dict[str, Any] = {} if ports is None else {"ports": ports}
-        return await run(RunRequest(task="go", **given), plan=plan)
+        return await run(
+            RunRequest(task="go", **given), plan=plan, shared_execution=shared
+        )
 
 
 def _numbered(sent: list[int], **given: Any) -> Tool[Any]:
@@ -359,6 +366,70 @@ async def test_over_the_bound_of_changes_a_person_is_asked_once(
         assert asked == [("put", 2)]
     else:
         assert "at most 2 calls that change something" in str(talk.answers[0])
+
+
+@pytest.mark.spec("MERISTEM-RUN-R037.4")
+async def test_the_calls_of_a_program_do_not_use_up_those_of_the_model() -> None:
+    sent: list[int] = []
+    talk = _Talk("for n in range(300):\n    await put(number=n)", "await put(number=1)")
+    budget = RunBudget(tool_calls_limit=2)
+    result = await talk.work([_numbered(sent, metadata=READS)], budget=budget)
+    assert (result.status, len(sent)) == (RunStatus.COMPLETED, 301)
+    # The model sent two programs, and that is what its bound counts.
+    assert result.usage["tool_calls"] == 2
+    assert result.program_calls == {"program_reads": 301, "program_changes": 0}
+    third = _Talk(*["await put(number=1)"] * 3)
+    ended = await third.work([_numbered(sent)], budget=budget)
+    assert ended.status is RunStatus.STOPPED_BUDGET
+    assert "tool_calls_limit of 2" in str(ended.error)
+
+
+@pytest.mark.spec("MERISTEM-RUN-R037.4")
+@pytest.mark.parametrize("reads", [True, False])
+async def test_a_run_that_spent_its_calls_goes_on_with_what_it_has(
+    reads: bool,
+) -> None:
+    sent: list[int] = []
+    other: list[int] = []
+    talk = _Talk(
+        "print(await many([lambda n=n: put(number=n) for n in range(5)]))",
+        "await put(number=9)",
+        "await look(number=7)",
+    )
+    look = Tool(
+        _numbered(other).function, name="look", metadata={"read_only": not reads}
+    )
+    bounds = ProgramBounds(run_reads=3 if reads else 9, run_changes=9 if reads else 3)
+    tool = _numbered(sent, metadata={"read_only": reads})
+    result = await talk.work([tool, look], bounds)
+    # The run ends by its model, and nothing beyond the bound was carried out.
+    assert (result.status, sent) == (RunStatus.COMPLETED, [0, 1, 2])
+    first, second, third = map(str, talk.answers)
+    assert first.count("PROGRAM_CALLS_SPENT") == 2 and "[0, 1, 2," in first
+    assert "PROGRAM_CALLS_SPENT: put was not sent" in second
+    # Reads and changes are counted apart.
+    assert (third, other) == ("7", [7])
+
+
+@pytest.mark.spec("MERISTEM-RUN-R037.4")
+async def test_a_tree_of_runs_has_one_count() -> None:
+    sent: list[int] = []
+    budget = RunBudget(total_tokens_limit=10**6)
+    clock = asyncio.get_running_loop().time
+    shared = LiveSharedBudget(budget, deadline=clock() + 60)
+    program = "await many([lambda n=n: put(number=n) for n in range(4)])"
+    results = [
+        await _Talk(program).work(
+            [_numbered(sent)],
+            ProgramBounds(run_changes=6),
+            budget=budget,
+            shared=shared,
+        )
+        for _ in range(2)
+    ]
+    assert len(sent) == 6
+    assert [r.program_calls["program_changes"] for r in results] == [4, 2]
+    assert shared.inside.changes == 6
 
 
 @pytest.mark.spec("MERISTEM-RUN-R037.4")

@@ -17,7 +17,22 @@ from pydantic_ai import RunContext
 from pydantic_ai.messages import ToolCallPart
 from pydantic_core import to_jsonable_python
 
-__all__ = ["OpenPrograms", "Program", "ShownCall", "ending_of", "shape_of", "shown"]
+from meristem.harness.program_bounds import ProgramBounds
+
+__all__ = [
+    "INSIDE",
+    "CallsSpent",
+    "InsideCount",
+    "OpenPrograms",
+    "Program",
+    "ShownCall",
+    "ending_of",
+    "shape_of",
+    "shown",
+]
+
+#: The mark in the metadata of a call's context: the call of the program around it.
+INSIDE = "inside_program"
 
 #: How much of a result an event of a call shows; the program has it whole.
 _SHOWN_CHARS = 2_000
@@ -31,6 +46,8 @@ class Program:
     #: Changes that it sent, and how many it may send without a new question.
     changes: int = 0
     allowed: int = 0
+    #: Calls that the framework counted beside the program itself.
+    counted: int = 0
     shapes: dict[str, Any] = field(default_factory=dict)
     #: The names of the tools it called, in the order of their first call.
     called: dict[str, None] = field(default_factory=dict)
@@ -39,6 +56,47 @@ class Program:
     #: The end of the run that a call inside met; the program can not go around it.
     ended: Exception | None = None
     asking: asyncio.Lock = field(default_factory=asyncio.Lock)
+
+
+class CallsSpent(RuntimeError):
+    """The run used up its calls inside of programs; the run itself goes on."""
+
+    code = "PROGRAM_CALLS_SPENT"
+
+
+@dataclass(slots=True)
+class InsideCount:
+    """The calls inside of the programs of a run, and of everything that it started."""
+
+    reads: int = 0
+    changes: int = 0
+    #: The count of a tree of runs; its bounds hold for all of them together.
+    tree: InsideCount | None = None
+
+    def take(self, tool: str, bounds: ProgramBounds, *, reads: bool) -> None:
+        """Count a call before it is sent, or refuse it by name."""
+        kind = "reads" if reads else "changes"
+        most = bounds.run_reads if reads else bounds.run_changes
+        used = getattr(self.tree or self, kind)
+        if used >= most:
+            raise CallsSpent(
+                f"{CallsSpent.code}: {tool} was not sent. This run may send {most} calls "
+                f"in programs that are {kind}, and it sent {used}. No later program can "
+                "send one either. What was answered before stays: finish with it."
+            )
+        self.add(**{kind: 1})
+
+    def add(self, *, reads: int = 0, changes: int = 0) -> None:
+        """Count calls that were sent, also those of a run that this one started."""
+        self.reads += reads
+        self.changes += changes
+        if self.tree is not None:
+            self.tree.add(reads=reads, changes=changes)
+
+    @property
+    def fields(self) -> dict[str, int]:
+        """The counts for a record."""
+        return {"program_reads": self.reads, "program_changes": self.changes}
 
 
 class OpenPrograms:
@@ -69,10 +127,10 @@ class OpenPrograms:
         """``tool``, or the tools that this program called: they say more to a person."""
         return ", ".join(self._called.get(call_id, ())) or tool
 
-    def around(self, ctx: RunContext[Any], call: ToolCallPart) -> Program | None:
-        """The program that ``call`` stands in; ``None`` for a call of the model."""
-        program, _, number = call.tool_call_id.rpartition("__")
-        return self._open.get((ctx.run_id, program)) if number.isdigit() else None
+    def around(self, ctx: RunContext[Any]) -> Program | None:
+        """The program around the present call; ``None`` for a call of the model."""
+        program = (ctx.metadata or {}).get(INSIDE)
+        return None if program is None else self._open.get((ctx.run_id, program))
 
 
 def _number(call_id: str) -> int:

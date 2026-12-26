@@ -393,7 +393,7 @@ async def test_recursive_shared_budget_and_batch_refusal(
         return ModelResponse(
             parts=[
                 program_support.call("sub_query", {"question": str(i)})
-                for i in range(4)
+                for i in range(3)
             ]
         )
 
@@ -483,7 +483,7 @@ async def test_recursive_fallback_refuses_oversized_batch_before_child_fanout(
         return ModelResponse(
             parts=[
                 program_support.call("sub_query", {"question": "leaf"})
-                for _ in range(52)
+                for _ in range(51)
             ]
         )
 

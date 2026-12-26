@@ -21,6 +21,7 @@ from pydantic_ai import BinaryContent
 from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.usage import RunUsage
 
+from meristem.harness.program_calls import InsideCount
 from meristem.host_ports import RunCheckpointPort
 
 from .agent_steps import pin_fields
@@ -64,6 +65,9 @@ class _Snapshot(BaseModel):
     place_seconds: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     #: How agent steps ended, and why other steps were skipped after them.
     step_ends: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    #: What the programs of the run called.
+    program_reads: int = Field(default=0, ge=0)
+    program_changes: int = Field(default=0, ge=0)
 
 
 def _canonical(value: Any) -> str:
@@ -364,6 +368,7 @@ class RunCheckpoint:
         self.state.step = saved.next_step
         self.state.outputs = list(saved.outputs)
         self.state.usage = dict(saved.usage)
+        self.state.inside = InsideCount(saved.program_reads, saved.program_changes)
         # The stored run state is read back exactly: no inference fills in
         # a terminal state for a run that was still running.
         self.state.status = saved.run_status
@@ -582,6 +587,8 @@ class RunCheckpoint:
             },
             dependency_outputs=self.dependency_outputs,
             usage=usage,
+            program_reads=self.state.inside.reads,
+            program_changes=self.state.inside.changes,
             outputs=list(self.state.outputs),
             run_status=self.state.status,
             elapsed_seconds=self.elapsed + self._worked(),

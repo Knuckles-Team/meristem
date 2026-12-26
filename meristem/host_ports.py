@@ -429,7 +429,8 @@ class AgentStepResult:
     output: str = ""
     output_ref: str = ""
     child_run_id: str = ""
-    #: ``requests``, ``tool_calls``, ``input_tokens`` and ``output_tokens`` of the whole tree.
+    #: ``requests``, ``tool_calls``, ``input_tokens`` and ``output_tokens`` of the whole tree;
+    #: also ``program_reads`` and ``program_changes``, its calls inside of programs.
     usage: Mapping[str, int] = field(default_factory=dict)
     #: A closed code of the host for every status but ``done``.
     reason: str = ""

@@ -448,7 +448,7 @@ class ClockedTools(AbstractCapability[Any]):
         self._programs = OpenPrograms() if programs is None else programs
 
     def _group(self, ctx: RunContext[Any], call: ToolCallPart) -> Hashable:
-        program = self._programs.around(ctx, call)
+        program = self._programs.around(ctx)
         return ctx.run_id if program is None else (ctx.run_id, program.call_id)
 
     async def wrap_tool_execute(

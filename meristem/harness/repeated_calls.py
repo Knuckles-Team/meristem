@@ -100,7 +100,7 @@ class RepeatedCalls(AbstractCapability[Any]):
         result: Any,
     ) -> Any:
         """Count an answer that equals the last one to the same call."""
-        if self._programs.around(ctx, call) is not None:
+        if self._programs.around(ctx) is not None:
             # A program may poll or loop; its own answer is what brings nothing new.
             return result
         key = (call.tool_name, _digest(args))

@@ -191,7 +191,7 @@ class RefusedCalls(AbstractCapability[Any]):
         An equal refusal counts once for each program: a loop over many items may well
         get the same one for each of them.
         """
-        program = self._programs.around(ctx, call)
+        program = self._programs.around(ctx)
         if program is not None:
             said = ToolReturnPart(call.tool_name, result, call.tool_call_id)
             refusal = refusal_of(said)
