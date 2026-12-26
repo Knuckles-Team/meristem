@@ -20,6 +20,7 @@ from pydantic_ai import BinaryContent
 from pydantic_ai.usage import RunUsage
 
 from meristem.core.alternatives import Alternative, Ways
+from meristem.harness.client_limits import ClientToolLimits
 from meristem.harness.coding_toolset import CodingConfig
 from meristem.harness.held_item import HeldOutputConfig
 from meristem.harness.program_bounds import ProgramBounds
@@ -35,7 +36,6 @@ from .metrics import RunMetrics
 from .run_clock import ToolWork, require_seconds
 
 if TYPE_CHECKING:
-    from meristem.harness.client_capabilities import ClientToolLimits
     from meristem.harness.run_lifecycle import RunLifecycle
 
 #: The closed refusal reasons of both in-run machines, matching the medulla
