@@ -6,6 +6,7 @@ import asyncio
 from contextlib import asynccontextmanager
 
 import ports_support as support
+import program_support
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, UserPromptPart
 from pydantic_ai.models.function import FunctionModel
@@ -128,7 +129,6 @@ async def test_wrong_child_or_failed_receipt_refuses_before_model() -> None:
 
 
 async def test_input_is_applied_between_internal_tool_and_model_turns() -> None:
-    from pydantic_ai.messages import ToolCallPart
     from pydantic_ai.toolsets import FunctionToolset
 
     port = Port()
@@ -153,7 +153,7 @@ async def test_input_is_applied_between_internal_tool_and_model_turns() -> None:
             ]
         )
         return ModelResponse(
-            parts=[ToolCallPart("effect", {})]
+            parts=[program_support.call("effect", {})]
             if len(prompts) == 1
             else [TextPart("done")]
         )
@@ -254,7 +254,6 @@ async def test_checkpointed_input_refuses_before_model() -> None:
 
 
 async def test_failed_receipt_after_tool_never_repeats_effect() -> None:
-    from pydantic_ai.messages import ToolCallPart
     from pydantic_ai.toolsets import FunctionToolset
 
     port = Port()
@@ -274,7 +273,7 @@ async def test_failed_receipt_after_tool_never_repeats_effect() -> None:
     def model(messages, info):
         nonlocal calls
         calls += 1
-        return ModelResponse(parts=[ToolCallPart("effect", {})])
+        return ModelResponse(parts=[program_support.call("effect", {})])
 
     result = await run(
         support.request(task="start", run_id="child"),

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Every tool of a run is now a typed function inside one tool, `run_code`: the model writes a short Python program, and the program calls the tools. There is no setting that brings single tool calls back. Each call inside is judged, counted and recorded like a call of its own. `HarnessConfig.program` sets the bounds of a program. A host whose model or test sends tool calls by name has to send programs.
+- The programs run in the new worker `meristem-program-worker`, a process with an empty environment. On Linux a filter of system calls closes it, with a rule for files and own namespaces where the host has them. macOS and Windows have no such filter: there the bounds of the interpreter are the wall. `meristem.core.program_worker.missing_layers()` names what a host does not have. `ProgramBounds.layers` lets a host demand layers.
+- The events `tool_call` and `tool_result` of a call inside a program name the call of the program (`parent_tool_call_id`), its number (`seq`) and its `state`.
+- A run under a host whose context is refused ends with that refusal. Before, the text of the refusal went to the model as its context.
+- meristem now depends directly on `pydantic-monty`, the interpreter.
+
 ### Fixed
 - `update_plan` tells the model what its `items` are: a list of objects with `text` and `status`. Before, the parameter had no description, so a model could try in vain until its run had no requests left. A refused plan names the wrong fields and shows a right call. The refusal stays readable until a plan is accepted.
 - The coding tools describe the fields of an edit and of a prediction in the same way.

@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
@@ -61,7 +62,7 @@ async def test_run_stops_when_decide_says_stop():
             for part in message.parts
         ):
             return ModelResponse(
-                parts=[ToolCallPart("read_input", {"start": 0, "end": 4})]
+                parts=[program_support.call("read_input", {"start": 0, "end": 4})]
             )
         return ModelResponse(parts=[TextPart("stopped")])
 

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Mapping
 from typing import Any
 
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+import program_support
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem import host_ports as hp
@@ -82,7 +82,7 @@ def tool_plan(tool: str, args: dict, seen: list, config: CodingConfig) -> RunPla
         if getattr(last, "part_kind", "") == "tool-return":
             seen.append(last.content)
             return ModelResponse(parts=[TextPart("done")])
-        return ModelResponse(parts=[ToolCallPart(tool, json.dumps(args))])
+        return ModelResponse(parts=[program_support.call(tool, args)])
 
     return RunPlan(
         model=FunctionModel(respond),

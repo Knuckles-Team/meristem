@@ -11,8 +11,9 @@ from types import MappingProxyType, SimpleNamespace
 from unittest.mock import ANY
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 from pydantic_ai.toolsets import FunctionToolset
@@ -112,7 +113,7 @@ def tool_model(tool: str) -> FunctionModel:
         last = messages[-1].parts[-1]
         if getattr(last, "part_kind", "") == "tool-return":
             return ModelResponse(parts=[TextPart(str(last.content))])
-        return ModelResponse(parts=[ToolCallPart(tool, {})])
+        return ModelResponse(parts=[program_support.call(tool, {})])
 
     return FunctionModel(fn)
 
@@ -607,7 +608,9 @@ async def test_exact_initial_tool_limit_allows_only_model_work(
     async def reply(messages, info):
         prompts.append(messages[-1].parts[-1].content)
         return ModelResponse(
-            parts=[ToolCallPart("effect", {}) if attempt_tool else TextPart("ok")],
+            parts=[
+                program_support.call("effect", {}) if attempt_tool else TextPart("ok")
+            ],
             usage=RequestUsage(input_tokens=2, output_tokens=1),
         )
 
@@ -1937,7 +1940,7 @@ async def test_terminal_observer_preserves_host_mapping_tools_and_privacy(
     through_port, events
 ):
     from pydantic_ai.messages import PartStartEvent, ThinkingPart
-    from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall
+    from pydantic_ai.models.function import DeltaThinkingPart
 
     session = object()
     received, native, tool_calls = [], [], []
@@ -1953,7 +1956,7 @@ async def test_terminal_observer_preserves_host_mapping_tools_and_privacy(
             yield {0: DeltaThinkingPart(content="private reasoning")}
             yield "answer"
         else:
-            yield {0: DeltaToolCall(name="native_read", json_args="{}")}
+            yield {0: program_support.streamed(tool="native_read", args="{}")}
 
     request = support.request(
         task="inspect",

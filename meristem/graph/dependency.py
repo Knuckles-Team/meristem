@@ -16,6 +16,7 @@ from pydantic_ai import Agent, BinaryContent
 from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.usage import UsageLimits
 
+from meristem.harness.program_tool import with_program
 from meristem.harness.tool_action_guard import ToolActionRefused, admit_tool_action
 from meristem.host_ports import (
     AgentStep,
@@ -74,6 +75,7 @@ from .state import (
     ToolCallFailed,
     ToolCallRefused,
     ToolStep,
+    has_tools,
     transition,
 )
 
@@ -1554,6 +1556,9 @@ async def _execute_dependency_plan(
             await checkpoint.save("completed")
             checkpoint_acked.add(task.task_id)
 
+        tools_limit = UsageLimits(
+            request_limit=None, tool_calls_limit=budget.limits.tool_calls_limit
+        )
         return await run_step(
             agent,
             model_input,
@@ -1564,9 +1569,7 @@ async def _execute_dependency_plan(
             event_fields={"task_id": task.task_id},
             after_result=after_prompt,
             deps=deps,
-            usage_limits=UsageLimits(
-                request_limit=None, tool_calls_limit=budget.limits.tool_calls_limit
-            ),
+            usage_limits=with_program(tools_limit) if has_tools(plan) else tools_limit,
         )
 
     async def completed(key: str, result: Any) -> tuple[str, ...]:

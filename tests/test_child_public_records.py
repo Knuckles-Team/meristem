@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ports_support as support
+import program_support
 import pytest
 from pydantic_ai import Agent
 from pydantic_ai.models.function import DeltaThinkingPart, DeltaToolCall, FunctionModel
@@ -29,7 +30,7 @@ class Publisher:
         self.records.append((kind, content))
 
 
-def _agent(effects: list[int], *, secret_args: bool = True) -> Agent:
+def _agent(effects: list[int], *, in_program: bool = False) -> Agent:
     toolset = FunctionToolset()
 
     @toolset.tool_plain
@@ -44,9 +45,9 @@ def _agent(effects: list[int], *, secret_args: bool = True) -> Agent:
             state["called"] = True
             yield {0: DeltaThinkingPart(content="PRIVATE-REASONING")}
             yield {
-                1: DeltaToolCall(
-                    name="effect", json_args='{"value":7}', tool_call_id="c1"
-                )
+                1: program_support.streamed("effect", {"value": 7}, tool_call_id="c1")
+                if in_program
+                else DeltaToolCall("effect", '{"value":7}', tool_call_id="c1")
             }
         else:
             yield "public answer"
@@ -145,7 +146,7 @@ async def test_run_loop_builds_child_publisher_from_host_child_identity() -> Non
 
     support.register_durable_run_event_factory(scope)
     try:
-        agent = _agent(effects)
+        agent = _agent(effects, in_program=True)
         result = await run(
             support.request(
                 task="go",
@@ -165,7 +166,13 @@ async def test_run_loop_builds_child_publisher_from_host_child_identity() -> Non
     assert effects == [7]
     kinds = {kind for kind, _ in publisher.records}
     assert kinds <= {"public_text", "tool_activity", "state"}
-    assert "tool_activity" in kinds
+    told = [(c["name"], c["status"]) for k, c in publisher.records if "name" in c]
+    assert told == [
+        (program_support.PROGRAM, "called"),
+        ("effect", "running"),
+        ("effect", "done"),
+        (program_support.PROGRAM, "returned"),
+    ]
     child = [c for k, c in publisher.records if k != "state"]
     assert child and all(c["child_id"] == "child-1" for c in child)
     assert all(c["visibility"] == "public" for c in child)

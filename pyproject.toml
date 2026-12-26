@@ -24,6 +24,7 @@ dependencies = [
     "pydantic-ai-slim==2.63.0",
     "pydantic-graph==2.63.0",
     "pydantic-ai-harness>=0.63.0,<0.64.0",
+    "pydantic-monty>=1.7.0,<1.8.0",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +36,7 @@ email = "maintainers@knuckles.team"
 
 [project.scripts]
 meristem = "meristem.__main__:main"
+meristem-program-worker = "meristem.core.program_worker:main"
 
 [tool.setuptools]
 include-package-data = true

@@ -5,14 +5,16 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph.executor import run
 from meristem.graph.state import RunPlan, RunRequest
 from meristem.harness.client_capabilities import ClientCapabilityToolset
 from meristem.harness.coding_toolset import CodingConfig, CodingToolset
+from meristem.harness.program_tool import ProgramCalls
 from meristem.host_ports import HostPorts
 from meristem.rlm.runner import RLMConfig, run_rlm
 
@@ -39,13 +41,27 @@ def undescribed(schema: Any, path: str = "") -> Iterator[str]:
             yield from undescribed(part, path)
 
 
-async def _offered() -> dict[str, Any]:
+async def _offered(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """The schema of each tool that the harness itself can offer, by its name."""
     found: dict[str, Any] = {}
 
-    def model(_messages: Any, info: Any) -> ModelResponse:
+    def model(messages: Any, info: Any) -> ModelResponse:
         found.update((t.name, t.parameters_json_schema) for t in info.function_tools)
+        if len(messages) == 1 and program_support.PROGRAM in found:
+            return ModelResponse(
+                parts=[ToolCallPart(program_support.PROGRAM, {"code": "1"})]
+            )
         return ModelResponse(parts=[TextPart("done")])
+
+    ran = ProgramCalls._run
+
+    async def looked(calls: Any, ctx: Any, *rest: Any) -> Any:
+        # The model reads the functions inside of a program as text; these are their schemas.
+        inside = ctx.tool_manager.tools[program_support.PROGRAM].callable_defs
+        found.update((name, d.parameters_json_schema) for name, d in inside.items())
+        return await ran(calls, ctx, *rest)
+
+    monkeypatch.setattr(ProgramCalls, "_run", looked)
 
     ports, answers = HostPorts(), FunctionModel(model)
     await run(RunRequest(task="t"), plan=RunPlan(model=answers, steps=("t",)))
@@ -61,8 +77,10 @@ async def _offered() -> dict[str, Any]:
 
 
 @pytest.mark.asyncio
-async def test_no_tool_leaves_a_parameter_open() -> None:
-    offered = await _offered()
+async def test_no_tool_leaves_a_parameter_open(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    offered = await _offered(monkeypatch)
     assert {"update_plan", "sub_query", "run_edit_round", "run_task"} <= set(offered)
     assert set(_CLIENT) <= set(offered)
     found = {name: sorted(set(undescribed(schema))) for name, schema in offered.items()}

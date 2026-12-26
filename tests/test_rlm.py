@@ -5,8 +5,9 @@ from __future__ import annotations
 import asyncio
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.models.test import TestModel
 
@@ -58,7 +59,7 @@ def scripted(*calls: tuple[str, dict]) -> FunctionModel:
         ]
         if len(returns) < len(calls):
             name, args = calls[len(returns)]
-            return ModelResponse(parts=[ToolCallPart(name, args)])
+            return ModelResponse(parts=[program_support.call(name, args)])
         return ModelResponse(
             parts=[TextPart(str(returns[-1].content) if returns else "done")]
         )
@@ -92,7 +93,9 @@ async def test_recursive_lineage_requires_explicit_child_identity_and_preserves_
             for part in messages[-1].parts
         ):
             return ModelResponse(parts=[TextPart("root-answer")])
-        return ModelResponse(parts=[ToolCallPart("sub_query", {"question": "child"})])
+        return ModelResponse(
+            parts=[program_support.call("sub_query", {"question": "child"})]
+        )
 
     def child(messages, info):
         if any(
@@ -101,7 +104,7 @@ async def test_recursive_lineage_requires_explicit_child_identity_and_preserves_
         ):
             return ModelResponse(parts=[TextPart("child-answer")])
         return ModelResponse(
-            parts=[ToolCallPart("sub_query", {"question": "grandchild"})]
+            parts=[program_support.call("sub_query", {"question": "grandchild"})]
         )
 
     identities = iter(
@@ -168,7 +171,9 @@ async def test_recursive_lineage_refuses_missing_identity_before_dispatch(
             for part in messages[-1].parts
         ):
             return ModelResponse(parts=[TextPart("done")])
-        return ModelResponse(parts=[ToolCallPart("sub_query", {"question": "child"})])
+        return ModelResponse(
+            parts=[program_support.call("sub_query", {"question": "child"})]
+        )
 
     child_calls = []
 
@@ -271,7 +276,11 @@ async def test_recursive_requests_refill_slots_without_holding_parent_permits():
         ):
             return ModelResponse(parts=[TextPart("joined")])
         return ModelResponse(
-            parts=[ToolCallPart("sub_query", {"question": key}) for key in started]
+            parts=[
+                program_support.together(
+                    *(("sub_query", {"question": key}) for key in started)
+                )
+            ]
         )
 
     async def child(messages, info):
@@ -288,6 +297,7 @@ async def test_recursive_requests_refill_slots_without_holding_parent_permits():
         finally:
             active -= 1
 
+    await program_support.ready_workers(support.PORTS, 3)
     parent = asyncio.create_task(
         run_rlm(
             "root",
@@ -335,7 +345,7 @@ async def test_nested_recursion_capacity_one_finishes_or_drains_on_cancel(cancel
         if key in ("root", "child"):
             return ModelResponse(
                 parts=[
-                    ToolCallPart(
+                    program_support.call(
                         "sub_query", {"question": "child" if key == "root" else "leaf"}
                     )
                 ]
@@ -347,6 +357,7 @@ async def test_nested_recursion_capacity_one_finishes_or_drains_on_cancel(cancel
         finally:
             drained.set()
 
+    await program_support.ready_workers(support.PORTS, 3)
     parent = asyncio.create_task(
         run_rlm(
             "root",
@@ -380,7 +391,10 @@ async def test_recursive_shared_budget_and_batch_refusal(
     async def model(messages, info):
         calls.append("call")
         return ModelResponse(
-            parts=[ToolCallPart("sub_query", {"question": str(i)}) for i in range(3)]
+            parts=[
+                program_support.call("sub_query", {"question": str(i)})
+                for i in range(4)
+            ]
         )
 
     result = await run_rlm(
@@ -416,7 +430,9 @@ async def test_repeated_recursive_cancellation_waits_for_async_child_cleanup():
     entered, cleaning, finish, cleaned = (asyncio.Event() for _ in range(4))
 
     async def root(messages, info):
-        return ModelResponse(parts=[ToolCallPart("sub_query", {"question": "leaf"})])
+        return ModelResponse(
+            parts=[program_support.call("sub_query", {"question": "leaf"})]
+        )
 
     async def child(messages, info):
         entered.set()
@@ -427,6 +443,7 @@ async def test_repeated_recursive_cancellation_waits_for_async_child_cleanup():
             await finish.wait()
             cleaned.set()
 
+    await program_support.ready_workers(support.PORTS, 1)
     parent = asyncio.create_task(
         run_rlm(
             "root",
@@ -464,7 +481,10 @@ async def test_recursive_fallback_refuses_oversized_batch_before_child_fanout(
 
     async def root(messages, info):
         return ModelResponse(
-            parts=[ToolCallPart("sub_query", {"question": "leaf"}) for _ in range(51)]
+            parts=[
+                program_support.call("sub_query", {"question": "leaf"})
+                for _ in range(52)
+            ]
         )
 
     async def child(messages, info):

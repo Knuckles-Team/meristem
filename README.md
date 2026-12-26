@@ -25,6 +25,7 @@ Meristem is distributed, imported and run as `meristem` (repository `Knuckles-Te
 | `meristem.harness.constraint_engine` | Enforces hierarchical constraints on tool calls (prompt, tool description, middleware, implementation) and escalates repeated violations. |
 | `meristem.harness.quality_gates` | The pre-emit gate: antipattern detection, a preflight checklist and a multi-dimensional critique, in warn or block mode. |
 | `meristem.runtime` | The developer workspace: typed actions and observations, a stateful shell, local and container backends, a policy gate it is given, and the browser and computer-use tier ports. |
+| `meristem.harness.program_tool` | Makes every tool of a run a function inside one program, with bounds, events and faults that can be corrected in one turn. |
 | `meristem.host_ports` | The protocols the host fills: native and remote toolsets, tool clients, outbound credentials, delegated identity, the fleet catalog and the session keepalive. Without a host every binding port fails closed. |
 | `meristem.core.paths` | Resolves the platform config, data, cache and log directories (`ARBORA_CONFIG_DIR`, XDG). |
 
@@ -53,6 +54,28 @@ async with create_workspace(run_id="r1", prefer_docker=False) as ws:
     await ws.act(CmdRunAction(command="git status"))
     result = await ws.act(TestRunAction(selector="tests"))
 ```
+
+## Tools run inside a program
+
+A run with tools offers the model one tool for execution, `run_code`. Every tool of the
+plan, the host or a client is a typed function inside it. The model writes a short Python
+program that calls the tools, and only the last line of the program goes back to the model.
+Each call inside passes the same checks, limits and records as a call of its own, and a call
+that waits for a person waits in its line. `ProgramBounds` (`HarnessConfig.program`) sets
+time, memory, calls, changes and printed text for each program.
+
+The program is not Python of this process. An interpreter in a worker process runs it, with
+an empty environment and without a way to files, network or other programs. How much holds
+that wall depends on the system:
+
+| System | Layers around the interpreter |
+|---|---|
+| Linux | A process of its own, a filter that admits only a list of system calls, a rule for files (from kernel 5.13), and own namespaces where the host admits them. |
+| macOS, Windows | A process of its own and the bounds of the interpreter. There is no filter: a fault in the interpreter would reach what the user of the process can reach. |
+
+`meristem.core.program_worker.missing_layers()` tries a real start and names each layer that
+is missing here, with the reason. `ProgramBounds.layers` demands layers, and a run without
+one of them does not start.
 
 ## Run measurements
 

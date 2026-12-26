@@ -5,12 +5,12 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import program_support
 import pytest
 from pydantic_ai.messages import (
     ModelRequest,
     ModelResponse,
     TextPart,
-    ToolCallPart,
     ToolReturnPart,
 )
 from pydantic_ai.models.function import FunctionModel
@@ -43,11 +43,13 @@ class Model:
             if isinstance(part, ToolReturnPart)
         ]
         self.sizes.append(sum(len(part.model_response_str()) for part in parts))
-        self.tools.append({tool.name for tool in info.function_tools})
+        self.tools.append(set().union(*program_support.offered(info, messages)))
         self.shown = [part.content for part in parts]
         if len(self.tools) > len(self.calls):
             return ModelResponse(parts=[TextPart("done")])
-        return ModelResponse(parts=[ToolCallPart(*self.calls[len(self.tools) - 1])])
+        return ModelResponse(
+            parts=[program_support.call(*self.calls[len(self.tools) - 1])]
+        )
 
 
 async def _run(model: Model, answers: Any = ENVELOPE, history: int = 400_000) -> int:
@@ -100,7 +102,7 @@ async def test_every_item_can_be_reached_without_a_second_call() -> None:
             if page["next_start"] is not None and len(calls) < 6:
                 more = {"answer": "answer-1", "start": page["next_start"]}
                 calls.append(("read_answer", more))
-                return ModelResponse(parts=[ToolCallPart(*calls[-1])])
+                return ModelResponse(parts=[program_support.call(*calls[-1])])
         return answer
 
     model_function: Any = on

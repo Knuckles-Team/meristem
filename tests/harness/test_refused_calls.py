@@ -6,6 +6,7 @@ from collections.abc import Callable
 from itertools import product
 from typing import Any
 
+import program_support
 import pytest
 from pydantic_ai import ModelRetry
 from pydantic_ai.messages import (
@@ -13,7 +14,6 @@ from pydantic_ai.messages import (
     ModelRequest,
     ModelResponse,
     TextPart,
-    ToolCallPart,
     UserPromptPart,
 )
 from pydantic_ai.models.function import FunctionModel
@@ -56,7 +56,9 @@ class _Run:
         self.requests.append(list(messages))
         if self.sent >= self._calls:
             return ModelResponse(parts=[TextPart("done")])
-        return ModelResponse(parts=[ToolCallPart("act", {"op": f"o{self.sent}"})])
+        return ModelResponse(
+            parts=[program_support.call("act", {"op": f"o{self.sent}"})]
+        )
 
     async def work(self) -> RunResult:
         tools = FunctionToolset([Tool(self.act, max_retries=99)])

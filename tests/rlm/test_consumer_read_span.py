@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
@@ -72,7 +73,7 @@ async def test_reads_use_read_span_with_digest(events):
         ]
         if not returns:
             return ModelResponse(
-                parts=[ToolCallPart("read_input", {"start": 1, "end": 3})]
+                parts=[program_support.call("read_input", {"start": 1, "end": 3})]
             )
         return ModelResponse(parts=[TextPart(str(returns[-1].content))])
 
@@ -161,7 +162,7 @@ async def test_read_without_toc_digest_refuses():
             for part in message.parts
         ):
             return ModelResponse(
-                parts=[ToolCallPart("read_input", {"start": 1, "end": 3})]
+                parts=[program_support.call("read_input", {"start": 1, "end": 3})]
             )
         return ModelResponse(parts=[TextPart("never")])
 

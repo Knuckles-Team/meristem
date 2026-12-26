@@ -266,3 +266,31 @@
   - Outcome: Only the change that the person saw must reach the file.
   - Refusal triggers: EDIT_REFUSED, FILE_CHANGED.
   - Accept: `pytest tests/harness/test_client_effects.py -q`.
+- [x] T112 [US1] MERISTEM-RUN-R037 Every tool of a run is a function inside one program tool.
+  - Files: `meristem/harness/program_tool.py`, new: `tests/harness/test_program_tool.py`.
+  - Refusal triggers: PROGRAM_TOOL_UNAVAILABLE.
+  - Accept: `pytest tests/harness/test_program_tool.py -q`.
+- [x] T113 [US1] MERISTEM-RUN-R037.1 A worker process reaches nothing but the harness.
+  - Files: `meristem/core/program_worker.py`, new: `tests/runtime/test_program_worker.py`.
+  - Refusal triggers: PROGRAM_TOOL_UNAVAILABLE.
+  - Accept: `pytest tests/runtime/test_program_worker.py -q`.
+- [x] T114 [US1] MERISTEM-RUN-R037.2 A call inside a program is a call of the run.
+  - Files: `meristem/harness/program_tool.py`, new: `tests/harness/test_program_tool.py`.
+  - Refusal triggers: n/a: those of the called tool.
+  - Accept: `pytest tests/harness/test_program_tool.py -q`.
+- [ ] T115 [US1] MERISTEM-RUN-R037.3 A program that was cut off is not run again.
+  - Files: `meristem/graph/checkpoint.py`, new: `tests/harness/test_program_resume.py`.
+  - Refusal triggers: CHECKPOINT_UNAVAILABLE.
+  - Accept: `pytest tests/harness/test_program_resume.py -q`.
+- [x] T116 [US1] MERISTEM-RUN-R037.4 A program has bounds and names its faults.
+  - Files: `meristem/harness/program_tool.py`, new: `tests/harness/test_program_tool.py`.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/harness/test_program_tool.py -q`.
+- [x] T117 [US1] MERISTEM-RUN-R037.5 A program starts from ready functions.
+  - Files: `meristem/harness/program_helpers.py`, new: `tests/harness/test_program_helpers.py`.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/harness/test_program_helpers.py -q`.
+- [ ] T118 [US1] MERISTEM-RUN-R037.6 Later: a closed virtual machine for the interpreter.
+  - Files: `meristem/runtime/program_pool.py`, new: `tests/runtime/test_program_worker.py`.
+  - Refusal triggers: PROGRAM_TOOL_UNAVAILABLE.
+  - Accept: `pytest tests/runtime/test_program_worker.py -q`.

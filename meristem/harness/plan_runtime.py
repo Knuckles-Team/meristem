@@ -34,6 +34,7 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.run import AgentRunResult
 from pydantic_ai.toolsets import FunctionToolset
 
+from meristem.harness.program_bounds import OUTSIDE_PROGRAM
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import (
     EngineAnswer,
@@ -213,7 +214,9 @@ class PlanScaffold(AbstractCapability[Any]):
 
     def get_toolset(self) -> FunctionToolset[Any]:
         toolset: FunctionToolset[Any] = FunctionToolset()
-        toolset.add_function(self.update_plan, sequential=True)
+        toolset.add_function(
+            self.update_plan, sequential=True, metadata=dict(OUTSIDE_PROGRAM)
+        )
         return toolset
 
     async def update_plan(self, items: PlanArguments) -> dict[str, Any]:

@@ -17,6 +17,7 @@ from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.usage import RunUsage, UsageLimits
 
+from meristem.harness.program_bounds import PROGRAM_TOOL
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import (
     EngineAnswer,
@@ -202,7 +203,9 @@ class SharedBudget(AbstractCapability[Any]):
         tool_def: ToolDefinition,
         args: dict[str, Any],
     ) -> dict[str, Any]:
-        self._reserve_tool_call(None)
+        if tool_def.name != PROGRAM_TOOL:
+            # A program is no tool of its own: the calls inside count.
+            self._reserve_tool_call(None)
         return args
 
     def reserve_tool_call(self) -> None:
@@ -328,7 +331,8 @@ class _SharedBudgetView(SharedBudget):
         tool_def: ToolDefinition,
         args: dict[str, Any],
     ) -> dict[str, Any]:
-        self._owner._reserve_tool_call(self.usage)
+        if tool_def.name != PROGRAM_TOOL:
+            self._owner._reserve_tool_call(self.usage)
         return args
 
     def reserve_tool_call(self) -> None:

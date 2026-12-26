@@ -34,6 +34,8 @@ from pydantic_ai.messages import ModelResponse, ToolCallPart
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.tools import ToolDefinition
 
+from meristem.harness.program_calls import OpenPrograms
+
 __all__ = [
     "ClockedModel",
     "DEFAULT_MAX_HELD_SECONDS",
@@ -441,8 +443,13 @@ class ClockedModel(WrapperModel):
 class ClockedTools(AbstractCapability[Any]):
     """Each tool of an agent that is under way is work of its run."""
 
-    def __init__(self, clock: RunClock) -> None:
+    def __init__(self, clock: RunClock, programs: OpenPrograms | None = None) -> None:
         self._clock = clock
+        self._programs = OpenPrograms() if programs is None else programs
+
+    def _group(self, ctx: RunContext[Any], call: ToolCallPart) -> Hashable:
+        program = self._programs.around(ctx, call)
+        return ctx.run_id if program is None else (ctx.run_id, program.call_id)
 
     async def wrap_tool_execute(
         self,
@@ -453,5 +460,7 @@ class ClockedTools(AbstractCapability[Any]):
         args: dict[str, Any],
         handler: WrapToolExecuteHandler,
     ) -> Any:
-        with self._clock.one_of(ctx.run_id), self._clock.tool():
+        # The first call inside of a program counts in the place of the program, which
+        # only waits for it.
+        with self._clock.one_of(self._group(ctx, call)), self._clock.tool():
             return await handler(args)

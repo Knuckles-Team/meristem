@@ -21,10 +21,14 @@ from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
     RetryPromptPart,
+    ToolCallPart,
     ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.models import ModelRequestContext
+from pydantic_ai.tools import ToolDefinition
+
+from meristem.harness.program_calls import OpenPrograms
 
 __all__ = [
     "END_AT",
@@ -164,13 +168,38 @@ def refusal_of(part: ToolReturnPart | RetryPromptPart) -> str | None:
 class RefusedCalls(AbstractCapability[Any]):
     """Watches the answers of the tools of one agent run."""
 
-    def __init__(self) -> None:
+    def __init__(self, programs: OpenPrograms | None = None) -> None:
+        self._programs = OpenPrograms() if programs is None else programs
         self._seen: set[str] = set()
         self._tools: dict[str, dict[str, _Standing]] = defaultdict(dict)
 
     async def for_run(self, ctx: RunContext[Any]) -> RefusedCalls:
         """Each agent run counts for itself."""
-        return RefusedCalls()
+        return RefusedCalls(self._programs)
+
+    async def after_tool_execute(
+        self,
+        ctx: RunContext[Any],
+        *,
+        call: ToolCallPart,
+        tool_def: ToolDefinition,
+        args: dict[str, Any],
+        result: Any,
+    ) -> Any:
+        """Look at an answer inside of a program, which the talk does not show.
+
+        An equal refusal counts once for each program: a loop over many items may well
+        get the same one for each of them.
+        """
+        program = self._programs.around(ctx, call)
+        if program is not None:
+            said = ToolReturnPart(call.tool_name, result, call.tool_call_id)
+            refusal = refusal_of(said)
+            counted = f"{program.call_id} {call.tool_name} {refusal}"
+            if refusal is None or counted not in self._seen:
+                self._seen.add(counted)
+                self._take(said)
+        return result
 
     async def before_model_request(
         self, ctx: RunContext[Any], request_context: ModelRequestContext
@@ -198,6 +227,14 @@ class RefusedCalls(AbstractCapability[Any]):
         refusal = refusal_of(part)
         if refusal is None:
             self._succeeded(tool)
+            return
+        # A program that hands on the refusal of its call is that one refusal.
+        # The text of a fault holds the program around it, so the call is compared.
+        if (fault := self._programs.faults.get(part.tool_call_id)) is not None:
+            tool, refusal = fault
+        else:
+            tool = self._programs.named(tool, part.tool_call_id)
+        if f"{part.tool_call_id} {tool} {refusal}" in self._seen:
             return
         standing = self._tools[tool].setdefault(refusal, _Standing())
         standing.again()

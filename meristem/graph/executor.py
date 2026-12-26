@@ -39,11 +39,14 @@ from meristem.harness.knowledge_tools import bind_knowledge_tools
 from meristem.harness.large_answers import LargeAnswers
 from meristem.harness.opening import keep_run, missing_ports, open_run
 from meristem.harness.plan_runtime import PlanScaffold
+from meristem.harness.program_calls import OpenPrograms
 from meristem.harness.program_reuse import report_reuse, reuse_program
+from meristem.harness.program_tool import Show, program_tool, with_program
 from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.repeated_calls import RepeatedCalls
 from meristem.harness.run_lifecycle import RunLifecycle
 from meristem.harness.study_intake import STUDY_SOURCE_KINDS, admit_study_sources
+from meristem.runtime.program_pool import workers_of
 
 from .budget import LiveSharedBudget, SharedBudget, initial_run_usage
 from .checkpoint import RunCheckpoint
@@ -54,7 +57,7 @@ from .dependency import (
     received_plan_items,
     validate_dependency_plan,
 )
-from .live_events import run_step
+from .live_events import CallsInside, run_step
 from .media import MediaAdmission, apply_policy, reserve_images, resolve_refs
 from .metrics import MeasuredModel, RunMetrics
 from .run_clock import (
@@ -80,6 +83,7 @@ from .state import (
     RunStatus,
     _result_from_dict,
     default_run_plan,
+    has_tools,
     transition,
 )
 from .text_only import (
@@ -128,6 +132,7 @@ def build_agent(
     shared_budget: SharedBudget | None = None,
     active_input: Any = None,
     clock: RunClock | None = None,
+    show_call: Show | None = None,
 ) -> Agent[GraphDeps, Any]:
     """One pydantic-ai agent bound to the plan's model, instructions and tools."""
     ports = ports if ports is not None else host_ports.HostPorts()
@@ -137,18 +142,23 @@ def build_agent(
         validate_text_plan(plan)
     # Every run but a text-only one owns a plan scaffold: current state is
     # shown, not opted into.
+    programs = OpenPrograms()
     capabilities: list[Any] = (
         []
         if plan.execution_constraint == "text-only"
         else [
             LargeAnswers(
-                plan.harness.tool_answer_chars, plan.harness.tool_history_chars
+                plan.harness.tool_answer_chars,
+                plan.harness.tool_history_chars,
+                programs=programs,
             ),
             # Before the scaffold, which takes earlier refusals out of the history.
-            RefusedCalls(),
+            RefusedCalls(programs),
             # After the large answers in this list, so that it sees them whole.
             RepeatedCalls(
-                plan.harness.repeated_call_hint, plan.harness.repeated_call_end
+                plan.harness.repeated_call_hint,
+                plan.harness.repeated_call_end,
+                programs,
             ),
         ]
     )
@@ -176,7 +186,7 @@ def build_agent(
         model = MeasuredModel(model, metrics)
     if clock is not None:
         model = ClockedModel(model, clock, place)
-        capabilities.append(ClockedTools(clock))
+        capabilities.append(ClockedTools(clock, programs))
     toolsets = list(plan.toolsets)
     if plan.harness.client_tools:
         from meristem.harness.client_capabilities import ClientCapabilityToolset
@@ -205,6 +215,16 @@ def build_agent(
                 list(plan.tool_names), toolset_id=f"run-{run_id}"
             )
         )
+    if toolsets:
+        capabilities += program_tool(
+            plan.harness.program,
+            workers_of(ports),
+            programs,
+            show=show_call,
+            reads_only=ports.reads_only,
+            more_changes=ports.more_changes,
+            waits=nullcontext if clock is None else clock.waiting,
+        )
     output_type: Any = dict[str, Any] if plan.harness.response_format == "json" else str
     return Agent(
         model,
@@ -219,11 +239,12 @@ def build_agent(
 
 
 def _limits(plan: RunPlan) -> UsageLimits:
-    return UsageLimits(
+    limits = UsageLimits(
         request_limit=plan.budget.request_limit,
         tool_calls_limit=plan.budget.tool_calls_limit,
         total_tokens_limit=plan.budget.total_tokens_limit,
     )
+    return with_program(limits) if has_tools(plan) else limits
 
 
 def _text(output: Any) -> str:
@@ -717,7 +738,16 @@ async def iterate_run(
                                 shared_budget=shared_budget,
                                 active_input=active_input,
                                 clock=clock,
+                                show_call=CallsInside(
+                                    event_publisher, child_records, state, clock
+                                ),
                             )
+                            if has_tools(opened):
+                                # Looked at once in the life of the host.
+                                with clock.waiting():
+                                    await workers_of(request.ports).require(
+                                        opened.harness.program.layers
+                                    )
                             if run_plan.dependency_plan is not None:
                                 assert shared_budget is not None
                                 # Setup uses this same absolute deadline. Once

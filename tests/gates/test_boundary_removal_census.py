@@ -8,6 +8,9 @@ under ``specs/run/contracts/``.
 import pytest
 from _census import PACKAGE, ROOT, assert_absent, console_scripts, references
 
+#: The program of the package, and what starts the worker of a program tool (R037.1).
+SCRIPTS = {"meristem", "meristem-program-worker"}
+
 
 @pytest.mark.spec("MERISTEM-RUN-R016")
 def test_deployment_validation_modules_do_not_import_certification_oidc() -> None:
@@ -56,7 +59,7 @@ def test_engine_duplicate_modules_and_worker_scripts_absent() -> None:
 
     for row in ("R018", "R019", "R020", "R021", "R022"):
         assert _matches(PACKAGE, INVENTORY[row]) == set()
-    assert set(console_scripts()) == {"meristem"}
+    assert set(console_scripts()) == SCRIPTS
 
 
 @pytest.mark.spec("MERISTEM-RUN-R016")
@@ -157,4 +160,4 @@ def test_legacy_sparql_path_is_owned_by_the_engine_not_meristem() -> None:
 
 @pytest.mark.spec("MERISTEM-RUN-R016")
 def test_only_the_meristem_console_script_remains() -> None:
-    assert set(console_scripts()) == {"meristem"}
+    assert set(console_scripts()) == SCRIPTS

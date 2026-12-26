@@ -9,6 +9,7 @@ import uuid
 from dataclasses import replace
 
 import ports_support as support
+import program_support
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
@@ -373,7 +374,7 @@ async def test_tool_reservations_are_shared_across_parallel_children(
     async def model(messages, info):
         if getattr(messages[-1].parts[-1], "part_kind", "") == "tool-return":
             return ModelResponse(parts=[TextPart("done")])
-        return ModelResponse(parts=[ToolCallPart("effect", {})])
+        return ModelResponse(parts=[program_support.call("effect", {})])
 
     result = await run(
         support.request(task="t"),
@@ -1374,7 +1375,7 @@ async def test_tool_validation_retry_cannot_reset_shared_tool_limit():
         raise ModelRetry("try again")
 
     async def model(messages, info):
-        return ModelResponse(parts=[ToolCallPart("retrying", {})])
+        return ModelResponse(parts=[program_support.call("retrying", {})])
 
     plan = RunPlan(
         model=FunctionModel(model),
@@ -1419,7 +1420,9 @@ async def test_unspecified_parallel_tool_limit_refuses_oversized_batch_before_fa
         return "effect"
 
     async def model(messages, info):
-        return ModelResponse(parts=[ToolCallPart("effect", {}) for _ in range(51)])
+        return ModelResponse(
+            parts=[program_support.call("effect", {}) for _ in range(52)]
+        )
 
     result = await run(
         support.request(task="t"),
@@ -1618,7 +1621,9 @@ async def test_exact_initial_dependency_tool_limit_allows_only_model_work(
     async def reply(messages, info):
         prompts.append(messages[-1].parts[-1].content.split("\n", 1)[0])
         return ModelResponse(
-            parts=[ToolCallPart("effect", {}) if attempt_tool else TextPart("ok")],
+            parts=[
+                program_support.call("effect", {}) if attempt_tool else TextPart("ok")
+            ],
             usage=RequestUsage(input_tokens=2, output_tokens=1),
         )
 

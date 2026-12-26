@@ -5,8 +5,9 @@ from __future__ import annotations
 import hashlib
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
@@ -68,12 +69,14 @@ async def test_each_mode_runs_as_decided():
         ]
         if not returns:
             return ModelResponse(
-                parts=[ToolCallPart("read_input", {"start": 0, "end": 4})]
+                parts=[program_support.call("read_input", {"start": 0, "end": 4})]
             )
         if len(returns) < 3:
             return ModelResponse(
                 parts=[
-                    ToolCallPart("sub_query", {"question": "q", "start": 0, "end": 4})
+                    program_support.call(
+                        "sub_query", {"question": "q", "start": 0, "end": 4}
+                    )
                 ]
             )
         return ModelResponse(parts=[TextPart(str(returns[-1].content))])

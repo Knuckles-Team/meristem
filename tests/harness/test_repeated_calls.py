@@ -5,13 +5,13 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+import program_support
 import pytest
 from pydantic_ai.messages import (
     ModelMessage,
     ModelRequest,
     ModelResponse,
     TextPart,
-    ToolCallPart,
     UserPromptPart,
 )
 from pydantic_ai.models.function import FunctionModel
@@ -61,7 +61,9 @@ class _Run:
             self.hinted.append(self.sent)
         if self.sent >= self._calls:
             return ModelResponse(parts=[TextPart("done")])
-        return ModelResponse(parts=[ToolCallPart("look", {"at": self._ask(self.sent)})])
+        return ModelResponse(
+            parts=[program_support.call("look", {"at": self._ask(self.sent)})]
+        )
 
     async def work(self, harness: HarnessConfig = BOUNDS) -> RunResult:
         tools = FunctionToolset([Tool(self.look, max_retries=99)])

@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from test_changeset_loop import Source
 
@@ -24,7 +25,7 @@ def _plan(tool: str, args: dict, seen: list):
         if getattr(last, "part_kind", "") == "tool-return":
             seen.append(last.content)
             return ModelResponse(parts=[TextPart("done")])
-        return ModelResponse(parts=[ToolCallPart(tool, json.dumps(args))])
+        return ModelResponse(parts=[program_support.call(tool, json.dumps(args))])
 
     return RunPlan(
         model=FunctionModel(respond),
@@ -91,4 +92,4 @@ async def test_execute_graph_reaches_run_task_run():
     seen.clear()
     plain = _plan("run_task", {"edits": EDITS, "fast_gates": ["true"]}, seen)
     await _run(plain)
-    assert "Unknown tool name: 'run_task'" in seen[0]
+    assert "Name `run_task` used when not defined" in seen[0]

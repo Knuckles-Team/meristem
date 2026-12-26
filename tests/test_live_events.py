@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 import ports_support as support
+import program_support
 import pytest
 from pydantic_ai import Agent
 from pydantic_ai.messages import ModelResponse, TextPart
@@ -116,8 +117,8 @@ async def test_executor_stops_before_tool_effect_on_call_publication_failure() -
 
     async def stream(messages, info):
         yield {
-            0: DeltaToolCall(
-                name="effect", json_args='{"value":7}', tool_call_id="call-one"
+            0: program_support.streamed(
+                tool="effect", args='{"value":7}', tool_call_id="call-one"
             )
         }
 

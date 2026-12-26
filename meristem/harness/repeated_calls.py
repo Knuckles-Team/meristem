@@ -19,12 +19,14 @@ from pydantic_ai.exceptions import UsageLimitExceeded
 from pydantic_ai.messages import (
     ModelRequest,
     ToolCallPart,
+    ToolReturn,
     ToolReturnPart,
     UserPromptPart,
 )
 from pydantic_ai.models import ModelRequestContext
 from pydantic_ai.tools import ToolDefinition
 
+from meristem.harness.program_calls import OpenPrograms
 from meristem.harness.refused_calls import (
     RefusalEvent,
     RefusalState,
@@ -50,29 +52,43 @@ class _Standing:
     """The last answer to one call, and how often it came in a row."""
 
     answer: str
+    #: What the person and the model are told that was called.
+    tool: str
     times: int = 0
     state: RefusalState = field(default=RefusalState.CLEAR)
 
 
+def _without_ids(value: Any) -> Any:
+    """``value`` without the ids of calls: they make no two answers different."""
+    if isinstance(value, Mapping):
+        kept = {key: part for key, part in value.items() if key != "request_id"}
+        return {key: _without_ids(part) for key, part in kept.items()}
+    if isinstance(value, list | tuple):
+        return [_without_ids(part) for part in value]
+    return value
+
+
 def _digest(value: Any) -> str:
     """``value`` in a form that can be compared; no content is kept."""
-    if isinstance(value, Mapping):
-        # Each call has an id of its own, and that makes no two answers different.
-        value = {key: part for key, part in value.items() if key != "request_id"}
-    text = json.dumps(value, sort_keys=True, default=str)
+    if isinstance(value, ToolReturn):
+        value = value.return_value
+    text = json.dumps(_without_ids(value), sort_keys=True, default=str)
     return hashlib.sha256(text.encode()).hexdigest()
 
 
 class RepeatedCalls(AbstractCapability[Any]):
     """Watches the calls of one agent run that succeed; a bound of zero is never met."""
 
-    def __init__(self, hint_at: int, end_at: int) -> None:
+    def __init__(
+        self, hint_at: int, end_at: int, programs: OpenPrograms | None = None
+    ) -> None:
         self._hint_at, self._end_at = hint_at, end_at
+        self._programs = OpenPrograms() if programs is None else programs
         self._calls: dict[tuple[str, str], _Standing] = {}
 
     async def for_run(self, ctx: RunContext[Any]) -> RepeatedCalls:
         """Each agent run counts for itself."""
-        return RepeatedCalls(self._hint_at, self._end_at)
+        return RepeatedCalls(self._hint_at, self._end_at, self._programs)
 
     async def after_tool_execute(
         self,
@@ -84,6 +100,9 @@ class RepeatedCalls(AbstractCapability[Any]):
         result: Any,
     ) -> Any:
         """Count an answer that equals the last one to the same call."""
+        if self._programs.around(ctx, call) is not None:
+            # A program may poll or loop; its own answer is what brings nothing new.
+            return result
         key = (call.tool_name, _digest(args))
         said = ToolReturnPart(call.tool_name, result, call.tool_call_id)
         if refusal_of(said) is not None:
@@ -92,7 +111,9 @@ class RepeatedCalls(AbstractCapability[Any]):
         answer = _digest(result)
         standing = self._calls.get(key)
         if standing is None or standing.answer != answer:
-            standing = self._calls[key] = _Standing(answer)
+            standing = self._calls[key] = _Standing(
+                answer, self._programs.named(call.tool_name, call.tool_call_id)
+            )
         self._again(standing)
         return result
 
@@ -112,7 +133,7 @@ class RepeatedCalls(AbstractCapability[Any]):
 
     def _in(self, state: RefusalState) -> list[str]:
         """The tools with a call in ``state``."""
-        found = {tool for (tool, _), each in self._calls.items() if each.state is state}
+        found = {each.tool for each in self._calls.values() if each.state is state}
         return sorted(found)
 
     async def before_model_request(

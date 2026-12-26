@@ -30,6 +30,7 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai.toolsets import FunctionToolset
 from pydantic_core import to_jsonable_python
 
+from meristem.harness.program_calls import OpenPrograms
 from meristem.harness.refused_calls import refusal_of
 
 __all__ = ["READ_TOOL", "KeptAnswers", "LargeAnswers"]
@@ -208,8 +209,9 @@ class KeptAnswers:
             "characters": size,
             "shape": _shape(held),
             "first_page": page,
-            "next": f"This is not the whole answer. {READ_TOOL} reads the rest: with "
-            "find for the items that you need, or with start for the next page.",
+            "next": "This is not the whole answer. The variables of your program are "
+            f"still there: choose what you need. Or await {READ_TOOL}(answer='{name}', "
+            "find='words') in a program.",
         }
 
     def read(
@@ -259,18 +261,22 @@ class LargeAnswers(AbstractCapability[Any]):
         history_chars: int,
         *,
         kept: KeptAnswers | None = None,
+        programs: OpenPrograms | None = None,
     ) -> None:
+        self._programs = OpenPrograms() if programs is None else programs
         self.kept = kept if kept is not None else KeptAnswers(answer_chars)
         self._answer, self._history = answer_chars, history_chars
         self._aside: dict[str, str] = {}
 
     async def for_run(self, ctx: RunContext[Any]) -> LargeAnswers:
         """Each agent run sets its own answers aside; the run keeps them all."""
-        return LargeAnswers(self._answer, self._history, kept=self.kept)
+        return LargeAnswers(
+            self._answer, self._history, kept=self.kept, programs=self._programs
+        )
 
     def get_toolset(self) -> FunctionToolset[Any]:
         toolset: FunctionToolset[Any] = FunctionToolset()
-        toolset.add_function(self.read_answer)
+        toolset.add_function(self.read_answer, metadata={"read_only": True})
         return toolset
 
     async def read_answer(
@@ -300,8 +306,14 @@ class LargeAnswers(AbstractCapability[Any]):
         result: Any,
     ) -> Any:
         """Give the model a first page in the place of an answer that is too large."""
-        if tool_def.name == READ_TOOL or _holds_media(result):
+        if self._programs.around(ctx, call) is not None:
+            # A program gets each answer whole; only its last line reaches the model.
             return result
+        if isinstance(result, ToolReturn) and not _holds_media(result.return_value):
+            return replace(result, return_value=self._fitting(result.return_value))
+        return result if _holds_media(result) else self._fitting(result)
+
+    def _fitting(self, result: Any) -> Any:
         plain = to_jsonable_python(result, fallback=str)
         size = len(_text(plain))
         return result if size <= self._answer else self.kept.first(plain, size)
@@ -351,6 +363,7 @@ class LargeAnswers(AbstractCapability[Any]):
         note = {
             "kept_as": name,
             "whole": False,
-            "next": f"This older answer was set aside to save room. {READ_TOOL} gives it again.",
+            "next": "This older answer was set aside to save room. In a program, "
+            f"await {READ_TOOL}(answer='{name}') gives it again.",
         }
         return replace(part, content=note)

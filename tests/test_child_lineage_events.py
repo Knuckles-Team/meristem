@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph.live_events import LineageBinding
@@ -22,7 +23,7 @@ async def test_fan_out_emits_spawned_child_events(events):
         if returned >= 2:
             return ModelResponse(parts=[TextPart("done")])
         return ModelResponse(
-            parts=[ToolCallPart("sub_query", {"question": f"child-{returned}"})]
+            parts=[program_support.call("sub_query", {"question": f"child-{returned}"})]
         )
 
     def child(messages, info):

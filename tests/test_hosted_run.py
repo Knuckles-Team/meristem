@@ -4,8 +4,9 @@ import asyncio
 import json
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
@@ -37,7 +38,9 @@ async def test_public_hosted_run_binds_transport_without_replacing_request(event
         last = messages[-1].parts[-1]
         if last.part_kind == "tool-return":
             return ModelResponse(parts=[TextPart(str(last.content))])
-        return ModelResponse(parts=[ToolCallPart("read_file", {"path": "file"})])
+        return ModelResponse(
+            parts=[program_support.call("read_file", {"path": "file"})]
+        )
 
     plan = RunPlan(
         model=FunctionModel(model),
@@ -236,7 +239,6 @@ async def test_native_stream_text_arrives_before_run_completion(events):
 @pytest.mark.spec("MERISTEM-RUN-R001.11")
 async def test_native_stream_tool_calls_use_same_bound_transport():
     from pydantic_ai.messages import FunctionToolCallEvent, FunctionToolResultEvent
-    from pydantic_ai.models.function import DeltaToolCall
 
     transport, native = Transport(), []
 
@@ -244,7 +246,9 @@ async def test_native_stream_tool_calls_use_same_bound_transport():
         if messages[-1].parts[-1].part_kind == "tool-return":
             yield "done"
         else:
-            yield {0: DeltaToolCall(name="read_file", json_args='{"path":"file"}')}
+            yield {
+                0: program_support.streamed(tool="read_file", args='{"path":"file"}')
+            }
 
     async def observe(event):
         native.append(event)

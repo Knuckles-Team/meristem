@@ -20,6 +20,10 @@ from meristem.host_ports import (
 __all__ = ["ClientCapabilityToolset", "ClientToolLimits"]
 
 
+#: The client tools that change nothing.
+_READS = frozenset({"read_file", "list_files", "search_files"})
+
+
 class ClientCapabilityToolset(FunctionToolset[Any]):
     """Forward only host-selected tools over one already bound client session.
 
@@ -60,7 +64,8 @@ class ClientCapabilityToolset(FunctionToolset[Any]):
         if len(set(selected)) != len(selected) or set(selected) - available.keys():
             raise ValueError("unknown or duplicate client tool selection")
         for name in selected:
-            self.add_function(available[name], name=name)
+            only_reads = {"read_only": name in _READS}
+            self.add_function(available[name], name=name, metadata=only_reads)
 
     async def read_file(
         self, path: str, line: int | None = None, limit: int | None = None

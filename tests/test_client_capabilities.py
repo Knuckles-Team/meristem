@@ -5,8 +5,9 @@ import json
 from dataclasses import replace
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem import host_ports
@@ -43,11 +44,11 @@ class Transport:
 
 def scripted(tool, params, observed):
     async def model(messages, info):
-        observed.append({tool.name for tool in info.function_tools})
+        observed.append(program_support.offered(info))
         last = messages[-1].parts[-1]
         if getattr(last, "part_kind", "") == "tool-return":
             return ModelResponse(parts=[TextPart(str(last.content))])
-        return ModelResponse(parts=[ToolCallPart(tool, params)])
+        return ModelResponse(parts=[program_support.call(tool, params)])
 
     return FunctionModel(model)
 
@@ -96,7 +97,7 @@ async def test_real_run_binds_only_selected_tool(
     support.register_run_decision_provider(lambda request: plan)
     result = await run(support.request(task="do it"))
     assert result.output == output
-    assert observed == [{tool, "update_plan"}] * 2
+    assert observed == [({program_support.PROGRAM, "update_plan"}, {tool})] * 2
     assert [method for method, _params in transport.calls] == methods
     effect = next(
         sent

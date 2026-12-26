@@ -27,6 +27,11 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/core/program_worker.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/graph/__init__.py",
       "disposition": "keep",
       "owner": "meristem"
@@ -248,6 +253,26 @@
     },
     {
       "path": "meristem/harness/plan_runtime.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/harness/program_bounds.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/harness/program_calls.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/harness/program_helpers.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/harness/program_tool.py",
       "disposition": "keep",
       "owner": "meristem"
     },
@@ -538,6 +563,11 @@
     },
     {
       "path": "meristem/runtime/liveness.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/runtime/program_pool.py",
       "disposition": "keep",
       "owner": "meristem"
     },

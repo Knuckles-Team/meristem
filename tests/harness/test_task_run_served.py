@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from test_changeset_loop import Source
 
@@ -33,7 +34,7 @@ async def _serve(gates: list[str], source: Source) -> tuple[list, dict]:
             observed.append(last.content)
             return ModelResponse(parts=[TextPart("done")])
         args = {"edits": EDITS, "fast_gates": gates}
-        return ModelResponse(parts=[ToolCallPart("run_task", json.dumps(args))])
+        return ModelResponse(parts=[program_support.call("run_task", json.dumps(args))])
 
     plan = RunPlan(
         model=FunctionModel(respond),

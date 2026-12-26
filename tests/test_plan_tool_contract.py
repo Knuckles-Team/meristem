@@ -6,6 +6,7 @@ import json
 from copy import deepcopy
 from typing import Any
 
+import program_support
 import pytest
 from pydantic_ai.messages import (
     ModelMessage,
@@ -46,7 +47,7 @@ class _Model:
             return ModelResponse(parts=[TextPart("done")])
         items = self.sent[len(self.requests) - 1]
         if items is LOOKS:
-            return ModelResponse(parts=[ToolCallPart("look", {})])
+            return ModelResponse(parts=[program_support.call("look")])
         return ModelResponse(parts=[ToolCallPart("update_plan", {"items": items})])
 
     async def work(self) -> None:
@@ -98,11 +99,12 @@ async def test_the_last_refusal_stays_until_the_tool_succeeds() -> None:
     model = _Model(WRONG, other, LOOKS, LOOKS, GOOD, LOOKS)
     await model.work()
     # Turns later the model still reads what it sent last, and why that was refused.
-    assert model.calls(4) == [{}, {"items": other}, {}, {}]
+    looked = {"code": "await look()"}
+    assert model.calls(4) == [{}, {"items": other}, looked, looked]
     assert "wrong" not in model.answers(4)[0]
     assert model.answers(4)[1]["wrong"][0]["field"] == "items.0.status"
     # After a success nothing of the refused calls is left.
-    assert model.calls(6) == [{}] * 6
+    assert model.calls(6) == [{}, {}, looked, looked, {}, looked]
     assert "wrong" not in json.dumps(model.answers(6))
 
 

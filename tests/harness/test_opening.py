@@ -7,6 +7,7 @@ from dataclasses import replace
 from types import MappingProxyType
 from typing import Any
 
+import program_support
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
@@ -15,6 +16,7 @@ from pydantic_ai.toolsets import FunctionToolset
 from meristem.graph import RunPlan, RunRequest, iterate_run
 from meristem.graph.state import HarnessConfig
 from meristem.harness import opening
+from meristem.harness.program_helpers import HELPER_TEXT
 from meristem.host_ports import (
     EcosystemBrief,
     EcosystemLook,
@@ -67,8 +69,10 @@ async def endless(_request: Any) -> Any:
 def recording(seen: list[tuple[str, str, list[str]]]) -> FunctionModel:
     def fn(messages: list[Any], info: AgentInfo) -> ModelResponse:
         told = "\n".join(str(part.content) for part in messages[-1].parts)
-        tools = [tool.name for tool in info.function_tools]
-        seen.append((messages[-1].instructions or "", told, tools))
+        tools = sorted(set().union(*program_support.offered(info)))
+        # The part about programs is the same in every run with tools and stands last.
+        own = (messages[-1].instructions or "").partition(HELPER_TEXT)[0].rstrip()
+        seen.append((own, told, tools))
         return ModelResponse(parts=[TextPart("done")])
 
     return FunctionModel(fn)

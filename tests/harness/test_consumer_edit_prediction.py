@@ -58,7 +58,12 @@ async def test_edit_reverted_on_failed_prediction():
 async def test_malformed_prediction_applies_nothing():
     heads, gates, engine = _bind({"outcome": "advisory"})
     seen: list = []
-    bad = {"edits": EDITS, "prediction": {"round": 1, "fixes": ["t1"]}}
-    await _run(tool_plan("run_edit_round", bad, seen, CONFIG))
-    assert seen == ["prediction_malformed"]
+    short = {"round": 1, "fixes": ["t1"]}
+    wrong = {"round": -1, "fixes": ["t1"], "regressions": []}
+    for prediction in (short, wrong):
+        bad = {"edits": EDITS, "prediction": prediction}
+        await _run(tool_plan("run_edit_round", bad, seen, CONFIG))
+    # A missing part is refused by its type before the call, a wrong value by the tool.
+    assert "Argument to function `run_edit_round` is incorrect" in seen[0]
+    assert seen[1:] == ["prediction_malformed"]
     assert gates.applied == [] and gates.commands == [] and engine.calls == []

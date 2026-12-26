@@ -852,6 +852,12 @@ class HostPorts:
     agent_steps: AgentStepRunner | None = None
     #: Holds a paused run before it starts a step of its plan.
     step_gate: StepGate | None = None
+    #: The pool of closed workers for programs; it lives as long as the host.
+    program_workers: Any = None
+    #: Whether a call only reads, by its tool and arguments; ``None`` for not known.
+    reads_only: Callable[[str, Mapping[str, Any]], bool | None] | None = None
+    #: Asks when a program is at its bound of changes: program, tool, sent so far.
+    more_changes: Callable[[str, str, int], Awaitable[int]] | None = None
     models: ModelProvider | None = None
     #: The host's block around each tool; a run started in it names the tool as its outer.
     tool_scope: Callable[[Any], contextlib.AbstractContextManager[Any]] | None = None

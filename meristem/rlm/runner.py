@@ -40,9 +40,13 @@ from meristem.graph.run_clock import (
 )
 from meristem.graph.state import RunBudget, RunEvent, RunRequest, RunStatus, transition
 from meristem.harness.conversation_history import read_recursive_run_history
+from meristem.harness.program_bounds import ProgramBounds
+from meristem.harness.program_calls import OpenPrograms
+from meristem.harness.program_tool import program_tool, with_program
 from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused, HostPorts
+from meristem.runtime.program_pool import workers_of
 
 from .research_steps import next_read
 from .span_reads import read_span
@@ -50,8 +54,8 @@ from .telemetry import SandboxFatalError, classify_failure
 
 ROOT_INSTRUCTIONS = (
     "Answer the task. The input is not in this prompt: read it with "
-    "read_input(start, end) and delegate focused questions over a slice with "
-    "sub_query(question, start, end)."
+    "await read_input(start=..., end=...) in a program, and delegate focused "
+    "questions over a slice with await sub_query(question=..., start=..., end=...)."
 )
 
 
@@ -169,15 +173,23 @@ def _agent(
         ),
         clock,
     )
+    programs = OpenPrograms()
     agent: Agent[_Env, Any] = Agent(
         model,
         output_type=output_type,
         deps_type=_Env,
         instructions=ROOT_INSTRUCTIONS,
-        capabilities=[budget, ClockedTools(clock), RefusedCalls()],
+        capabilities=[
+            budget,
+            ClockedTools(clock, programs),
+            RefusedCalls(programs),
+            *program_tool(
+                ProgramBounds(), workers_of(ports), programs, waits=clock.waiting
+            ),
+        ],
     )
 
-    @agent.tool
+    @agent.tool(metadata={"read_only": True})
     async def read_input(ctx: RunContext[_Env], start: int = 0, end: int = 0) -> str:
         """Return input[start:end] (capped at the slice limit)."""
         ctx.deps.tool_call_ref = "read_input"
@@ -209,7 +221,7 @@ def _agent(
             await choose_mode(ctx.deps, out, ports)
         return out
 
-    @agent.tool
+    @agent.tool(metadata={"read_only": True})
     async def sub_query(
         ctx: RunContext[_Env], question: str, start: int = 0, end: int = 0
     ) -> str:
@@ -298,10 +310,14 @@ def _prompt(task: str, env: _Env) -> str:
 
 
 async def _run_level(task: str, env: _Env, output_type: Any) -> Any:
-    limits = UsageLimits(
-        request_limit=None,
-        tool_calls_limit=env.budget.limits.tool_calls_limit,
+    limits = with_program(
+        UsageLimits(
+            request_limit=None,
+            tool_calls_limit=env.budget.limits.tool_calls_limit,
+        )
     )
+    with env.clock.waiting():
+        await workers_of(env.ports).require(())
     agent = _agent(env.config, env.depth, output_type, env.budget, env.ports, env.clock)
     result = await agent.run(_prompt(task, env), deps=env, usage_limits=limits)
     return whole(result).output

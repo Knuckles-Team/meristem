@@ -21,6 +21,7 @@ from pydantic_ai.usage import RunUsage
 
 from meristem.harness.coding_toolset import CodingConfig
 from meristem.harness.held_item import HeldOutputConfig
+from meristem.harness.program_bounds import ProgramBounds
 from meristem.host_ports import (
     AgentPin,
     ClientCapabilityTransport,
@@ -369,6 +370,8 @@ class HarnessConfig:
     #: ``False`` for a run that only writes from what it was given: the harness then adds
     #: no tool of its own, so the model is offered none (MERISTEM-RUN-R034.2).
     own_tools: bool = True
+    #: What one program of the run may use (MERISTEM-RUN-R037.4).
+    program: ProgramBounds = field(default_factory=ProgramBounds)
 
 
 @dataclass(frozen=True, slots=True)
@@ -822,6 +825,7 @@ def default_run_plan(request: RunRequest, config: Mapping[str, Any]) -> RunPlan:
 
 
 __all__ = [
+    "has_tools",
     "BindingUnresolved",
     "CodingConfig",
     "DependencyPlan",
@@ -863,3 +867,14 @@ __all__ = [
     "default_run_plan",
     "transition",
 ]
+
+
+def has_tools(plan: RunPlan) -> bool:
+    """Whether a run of ``plan`` has tools of its own, which a program reaches."""
+    harness = plan.harness
+    return bool(
+        plan.toolsets
+        or plan.tool_names
+        or harness.client_tools
+        or harness.coding is not None
+    )

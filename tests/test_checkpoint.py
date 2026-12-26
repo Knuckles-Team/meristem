@@ -6,6 +6,7 @@ import json
 from dataclasses import replace
 
 import ports_support as support
+import program_support
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
@@ -210,7 +211,6 @@ async def test_host_save_failure_stops_before_first_model_call():
 
 
 async def test_restart_does_not_repeat_completed_native_tool_effect():
-    from pydantic_ai.messages import ToolCallPart
     from pydantic_ai.toolsets import FunctionToolset
 
     effects = []
@@ -225,7 +225,7 @@ async def test_restart_does_not_repeat_completed_native_tool_effect():
         last = messages[-1].parts[-1]
         if getattr(last, "part_kind", "") == "tool-return":
             return ModelResponse(parts=[TextPart(str(last.content))])
-        return ModelResponse(parts=[ToolCallPart("effect", {})])
+        return ModelResponse(parts=[program_support.call("effect", {})])
 
     support.register_native_toolset_provider(
         host_ports.NativeToolsetProvider(

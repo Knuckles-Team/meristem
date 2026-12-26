@@ -25,6 +25,7 @@ from pydantic_ai.messages import (
 )
 from pydantic_core import to_jsonable_python
 
+from meristem.harness.program_calls import ShownCall
 from meristem.host_ports import DurableRunEventPublisher, HostPorts
 
 from .run_clock import RunClock
@@ -356,7 +357,38 @@ async def run_step(
     return result
 
 
+class CallsInside:
+    """Publishes the calls inside of programs beside those of the model."""
+
+    def __init__(
+        self,
+        publisher: DurableRunEventPublisher | None,
+        child_records: Any,
+        state: Any,
+        clock: RunClock | None,
+    ) -> None:
+        self._publisher, self._records = publisher, child_records
+        self._state, self._clock = state, clock
+
+    async def __call__(self, call: ShownCall) -> None:
+        """Publish the start or the end of one call."""
+        # Beside tools that wait, the publication of an event is work of the run.
+        with nullcontext() if self._clock is None else self._clock.task():
+            if self._records is not None:
+                await self._records.publish_tool_activity(
+                    name=call.tool,
+                    tool_call_id=call.call_id,
+                    status=call.state,
+                    source_event=f"step:{self._state.step}:call:{call.call_id}:{call.state}",
+                )
+            elif self._publisher is not None:
+                kind = "tool_call" if call.state == "running" else "tool_result"
+                fields = {"step": self._state.step, **call.fields}
+                await self._publisher.publish(kind, fields)
+
+
 __all__ = [
+    "CallsInside",
     "AnswerBroken",
     "AnswerCutOff",
     "AnswerFiltered",

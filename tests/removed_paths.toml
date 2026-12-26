@@ -198,3 +198,12 @@ field = "ecosystem_look"
 
 [[added]]
 field = "run_memory"
+
+[[added]]
+field = "program_workers"
+
+[[added]]
+field = "reads_only"
+
+[[added]]
+field = "more_changes"

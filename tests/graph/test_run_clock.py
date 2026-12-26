@@ -8,10 +8,11 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import replace
 from typing import Any
 
+import program_support
 import pytest
 from pydantic_ai import Agent, FunctionToolset
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
-from pydantic_ai.models.function import DeltaToolCall, FunctionModel
+from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph import dependency
 from meristem.graph.budget import LiveSharedBudget
@@ -45,9 +46,12 @@ async def own_time(
         return
     loop: Any = asyncio.get_running_loop()
     time, select = loop.time(), loop._selector.select
+    outside = program_support.WorkOutside(monkeypatch)
 
     def wait(timeout: float | None) -> Any:
         nonlocal time
+        if outside:
+            return select(0 if timeout == 0 else None)
         ready = select(0 if timeout is not None else None)
         if not ready and timeout:
             time += timeout
@@ -86,7 +90,7 @@ def _model(*waits: float, answers: float = 0, tool: str = "") -> Any:
         assert host.taken
         await asyncio.sleep(answers)
         if tool and asked == 1:
-            return ModelResponse(parts=[ToolCallPart(tool, {})])
+            return ModelResponse(parts=[program_support.call(tool, {})])
         return ModelResponse(parts=[TextPart("done")])
 
     model = PlacedModel(FunctionModel(answer), host.place)
@@ -529,7 +533,7 @@ async def test_a_lead_holds_no_place_while_its_two_sub_agents_need_the_only_one(
     async def lead(messages: Any, _info: Any) -> ModelResponse:
         await asyncio.sleep(0.01)
         first = len(messages) == 1
-        part = ToolCallPart("delegate", {}) if first else TextPart("done")
+        part = program_support.call("delegate", {}) if first else TextPart("done")
         return ModelResponse(parts=[part])
 
     async def lead_stream(messages: Any, info: Any) -> AsyncGenerator[Any]:
@@ -537,7 +541,7 @@ async def test_a_lead_holds_no_place_while_its_two_sub_agents_need_the_only_one(
         if isinstance(part, TextPart):
             yield part.content
         else:
-            yield {0: DeltaToolCall("delegate", "{}", tool_call_id="call")}
+            yield {0: program_support.streamed("delegate", "{}", tool_call_id="call")}
 
     async def sub(_messages: Any, _info: Any) -> ModelResponse:
         await asyncio.sleep(0.01)

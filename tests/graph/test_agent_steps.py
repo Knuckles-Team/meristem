@@ -13,6 +13,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import ports_support as support
+import program_support
 import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
@@ -637,7 +638,7 @@ async def test_the_run_that_writes_the_answer_is_offered_no_tool(
     offered: list[set[str]] = []
 
     def model(_messages: list[Any], info: Any) -> ModelResponse:
-        offered.append({tool.name for tool in info.function_tools})
+        offered.append(set().union(*program_support.offered(info)))
         return ModelResponse(parts=[TextPart("the answer")])
 
     plan = plan_of(
@@ -650,5 +651,8 @@ async def test_the_run_that_writes_the_answer_is_offered_no_tool(
     monkeypatch.setattr(support.PORTS, "decide", lambda _request: plan)
     result = await run(support.request("question", run_id="same-run"))
     assert result.output == "the answer"
-    added = {"update_plan", "knowledge_flag", "skills_friction_report"}
+    added = {
+        *("update_plan", program_support.PROGRAM),
+        *("knowledge_flag", "skills_friction_report"),
+    }
     assert offered == [added if own_tools else set()]

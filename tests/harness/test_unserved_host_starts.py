@@ -10,8 +10,9 @@ from __future__ import annotations
 import json
 
 import ports_support as support
+import program_support
 import pytest
-from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
+from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from support.coding_fakes import Gates, Heads
 
@@ -41,7 +42,7 @@ async def test_task_run_without_bound_submitter_returns_the_typed_failure():
             seen.append(last.content)
             return ModelResponse(parts=[TextPart("done")])
         args = {"edits": EDITS, "fast_gates": ["true"]}
-        return ModelResponse(parts=[ToolCallPart("run_task", json.dumps(args))])
+        return ModelResponse(parts=[program_support.call("run_task", json.dumps(args))])
 
     context = TaskRunContext("t1", "ROW-1", "do it", base_digest="head-0")
     plan = RunPlan(
