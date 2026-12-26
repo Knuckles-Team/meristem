@@ -219,6 +219,7 @@
 | `MERISTEM-RUN-R037.4` | MERISTEM-RUN-R037.4 (a wrong name names the right form) | n/a: no service is asked | MERISTEM-RUN-R037.4 (calls at the same time count together) | MERISTEM-RUN-R037.4 (an endless loop ends and the run goes on) | MERISTEM-RUN-R037.3 (no program runs twice) | MERISTEM-RUN-R037.4 (each bound comes from the plan) | n/a: no data of a person | MERISTEM-RUN-R037.4 (a plan without bounds uses the defaults) |
 | `MERISTEM-RUN-R037.5` | MERISTEM-RUN-R037.5 (a tool that is unknown is named) | MERISTEM-RUN-R037.5 (an error is a value) | MERISTEM-RUN-R037.5 (many calls keep their bound and order) | MERISTEM-RUN-R037.5 (a page that fails keeps the pages before it) | n/a: a helper has no effect of its own | MERISTEM-RUN-R037.5 (all pages are read up to the bound) | n/a: each call is judged by itself | n/a: no stored data changes |
 | `MERISTEM-RUN-R037.6` | MERISTEM-RUN-R037.6 (a host without the module is refused by name, planned) | n/a: no service is asked | n/a: each session has a machine of its own | MERISTEM-RUN-R037.6 (a machine that ends takes nothing with it, planned) | n/a: the machine holds no effect | MERISTEM-RUN-R037.6 (time and memory keep their bounds, planned) | MERISTEM-RUN-R037.6 (no file and no network can be opened, planned) | n/a: no stored data changes |
+| `MERISTEM-RUN-R038` | MERISTEM-RUN-R038 (a run that names no source is refused, planned) | MERISTEM-RUN-R038 (a missing decision takes no value from the code, planned) | n/a: the source is set once at the start | MERISTEM-RUN-R038 (a restored run keeps its source, planned) | n/a: reading a setting changes nothing | n/a: a setting names its own bound | n/a: the engine judges who gets a decision | MERISTEM-RUN-R038 (a run alone uses its configuration, planned) |
 
 ## Row test entries
 
@@ -289,6 +290,7 @@
 - `MERISTEM-RUN-R037.4`: `tests/harness/test_program_tool.py::test_an_endless_loop_ends_and_the_run_goes_on` (L3).
 - `MERISTEM-RUN-R037.5`: `tests/harness/test_program_helpers.py::test_all_pages_of_a_list_are_read_up_to_the_bound` (L3).
 - `MERISTEM-RUN-R037.6`: planned `tests/runtime/test_program_worker.py::test_the_virtual_machine_has_no_system_call` (L3).
+- `MERISTEM-RUN-R038`: planned `tests/graph/test_settings_source.py::test_a_missing_decision_takes_no_value_from_the_code` (L3).
 - `MERISTEM-RUN-R001.11.1`: `tests/harness/test_client_effects.py::test_the_time_a_person_needs_is_in_no_limit` (L2).
 - `MERISTEM-RUN-R001.11.2`: `tests/harness/test_client_effects.py::test_a_command_brings_its_output_and_its_end` (L2).
 - `MERISTEM-RUN-R001.11.3`: `tests/harness/test_client_effects.py::test_a_long_answer_is_cut_and_says_so` (L2).

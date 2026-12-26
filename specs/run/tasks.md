@@ -294,3 +294,7 @@
   - Files: `meristem/runtime/program_pool.py`, new: `tests/runtime/test_program_worker.py`.
   - Refusal triggers: PROGRAM_TOOL_UNAVAILABLE.
   - Accept: `pytest tests/runtime/test_program_worker.py -q`.
+- [ ] T119 [US1] MERISTEM-RUN-R038 A run has one source for its settings.
+  - Files: `meristem/graph/state.py`, `meristem/graph/executor.py`, new: `tests/graph/test_settings_source.py`.
+  - Refusal triggers: ENGINE_DECISION_UNAVAILABLE.
+  - Accept: `pytest tests/graph/test_settings_source.py -q`.
