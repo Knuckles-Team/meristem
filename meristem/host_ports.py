@@ -197,6 +197,7 @@ class ClientCapabilityRefused(RuntimeError):
             "permission_denied",
             "client_disconnected",
             "not_allowed",
+            "not_recorded",
             "invalid_response",
             "capability_not_declared",
             "authority_unavailable",

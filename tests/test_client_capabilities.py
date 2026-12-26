@@ -125,6 +125,7 @@ async def test_real_run_binds_only_selected_tool(
         "permission_denied",
         "client_disconnected",
         "not_allowed",
+        "not_recorded",
         "invalid_response",
     ],
 )
