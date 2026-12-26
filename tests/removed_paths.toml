@@ -185,4 +185,7 @@ field = "liveness_wait"
 field = "agent_steps"
 
 [[added]]
+field = "step_gate"
+
+[[added]]
 field = "tool_scope"

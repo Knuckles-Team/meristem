@@ -14,6 +14,7 @@ The records below are the types the run rows add. The row that defines each type
 
 - `RunTask.agent`, `RunTask.start_rank` and `RunTask.starts_after` in `meristem/graph/state.py` (`MERISTEM-RUN-R034`): the pinned agent of a step, its place among ready steps, and whether it needs a result of its dependencies or only their end.
 - `AgentPin`, `AgentStep`, `StepOutput`, `AgentStepResult` and `AgentStepRunner` in `meristem/host_ports.py` (`MERISTEM-RUN-R034`): what the harness hands to the host for one step, and how its agent ended. The host binds the runner through `HostPorts.agent_steps`.
+- `StepGate` in the same file (`MERISTEM-RUN-R034.1`): the async callable that holds a paused run before its next step. The host binds it through `HostPorts.step_gate`.
 - `_Snapshot.step_ends` in `meristem/graph/checkpoint.py` (`MERISTEM-RUN-R034`): the child, the reason and the use of each ended agent step, and the reason of each step skipped after one.
 
 ## Durable orchestration

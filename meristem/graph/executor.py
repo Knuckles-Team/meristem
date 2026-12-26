@@ -712,6 +712,7 @@ async def iterate_run(
                                             decision_port=decision_port,
                                             approval_waiter=approval_waiter,
                                             agent_steps=agent_steps,
+                                            step_gate=request.ports.step_gate,
                                             checkpoint=checkpoint,
                                             event_publisher=event_publisher,
                                             child_records=child_records,

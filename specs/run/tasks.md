@@ -226,3 +226,8 @@
   - Outcome: Each step must run as the agent that the plan names, once.
   - Refusal triggers: `AGENT_STEPS_UNAVAILABLE`, `AGENT_STEP_FAILED`.
   - Accept: `pytest tests/graph/test_agent_steps.py -q`.
+- [x] T105 [US1] MERISTEM-RUN-R034.1 Hold a paused run before its next step.
+  - Files: edits: `meristem/host_ports.py`, `meristem/graph/dependency.py`, `meristem/graph/executor.py`, `tests/graph/test_agent_steps.py`.
+  - Outcome: The run must start nothing until the host lets it go on.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/graph/test_agent_steps.py -q`.

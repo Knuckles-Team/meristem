@@ -200,6 +200,7 @@
 | `MERISTEM-RUN-R032` | MERISTEM-RUN-R032 (an open parameter fails the test) | n/a: the test needs no service | n/a: a contract does not change in a run | n/a: a contract stores nothing | n/a: the test is deterministic | n/a: the test sends no request | n/a: no new right | MERISTEM-RUN-R032 (each tool of the harness is looked at) |
 | `MERISTEM-RUN-R033` | MERISTEM-RUN-R033 (a wrong place is named with what there is) | n/a: the run keeps the answers itself | n/a: each answer has its own name | MERISTEM-RUN-R033 (an item larger than a page shows its shape) | MERISTEM-RUN-R033 (reading on calls no other tool again) | MERISTEM-RUN-R033 (each page is bounded) | n/a: only what the run already got | MERISTEM-RUN-R033 (a small answer is given as it is) |
 | `MERISTEM-RUN-R034` | MERISTEM-RUN-R034 (an agent without a definition digest is refused before a start) | MERISTEM-RUN-R034 (a plan without a host that starts agents is refused) | MERISTEM-RUN-R034 (a restored run asks again only for the child at work) | MERISTEM-RUN-R034 (a failed step skips only what needs it) | MERISTEM-RUN-R034 (each agent is started once) | MERISTEM-RUN-R034 (the use of a child ends the run at its bound) | MERISTEM-RUN-R034 (a fault of the host shows its code and no detail) | MERISTEM-RUN-R034 (each step runs as the agent that the plan names) |
+| `MERISTEM-RUN-R034.1` | MERISTEM-RUN-R034.1 (the host ends a paused run with its reason) | MERISTEM-RUN-R034.1 (without the port no step waits) | MERISTEM-RUN-R034.1 (a run restored in its pause repeats no finished step) | n/a: a pause changes no output | MERISTEM-RUN-R034.1 (no step starts twice) | MERISTEM-RUN-R034.1 (one question for all ready steps) | n/a: the port gets the run id only | MERISTEM-RUN-R034.1 (a resumed run goes on where it was) |
 
 ## Row test entries
 
@@ -259,3 +260,4 @@
 - `MERISTEM-RUN-R032`: `tests/harness/test_tool_contracts.py::test_no_tool_leaves_a_parameter_open` (L3).
 - `MERISTEM-RUN-R033`: `tests/harness/test_large_answers.py::test_the_model_gets_a_first_page_and_is_told_that_there_is_more` (L3).
 - `MERISTEM-RUN-R034`: `tests/graph/test_agent_steps.py::test_each_step_runs_as_its_own_agent_and_independent_ones_overlap` (L3).
+- `MERISTEM-RUN-R034.1`: `tests/graph/test_agent_steps.py::test_a_paused_run_starts_nothing_and_goes_on_when_resumed` (L3).

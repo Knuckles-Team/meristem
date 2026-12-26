@@ -33,7 +33,7 @@ No served record crosses this seam. Arbora calls meristem in process and binds t
 | Direction | Call | Where |
 |---|---|---|
 | arbora to meristem | `AgentRunExecutor.execute_agent`, `iterate_run`, `iterate_client_run`, `run_rlm`, `execute_task_plan` entry points | `meristem/graph/executor.py`, `meristem/graph/hosted_run.py`, `meristem/rlm/runner.py`; called from `arbora/agent_runs.py`, `arbora/api/ops/plans.py`, `arbora/acp/adapter.py`, `arbora/api/contracts/agent_control_plane.py`, `arbora/a2a/anonymous_send.py` |
-| arbora binds | `HostPorts.decide`, `HostPorts.models`, `HostPorts.events`, `HostPorts.scaffold_publication`, `HostPorts.run_history`, `HostPorts.caller`, `HostPorts.agent_steps`, `HostPorts.checkpoint_store`, `HostPorts.active_child_input`, `HostPorts.durable_run_events` | `meristem/host_ports.py`; arbora binds the first four in `bind_run_ports` (`arbora/agent_runs.py`) and the history reader in `arbora/acp/local_runtime.py` |
+| arbora binds | `HostPorts.decide`, `HostPorts.models`, `HostPorts.events`, `HostPorts.scaffold_publication`, `HostPorts.run_history`, `HostPorts.caller`, `HostPorts.agent_steps`, `HostPorts.step_gate`, `HostPorts.checkpoint_store`, `HostPorts.active_child_input`, `HostPorts.durable_run_events` | `meristem/host_ports.py`; arbora binds the first four in `bind_run_ports` (`arbora/agent_runs.py`) and the history reader in `arbora/acp/local_runtime.py` |
 
 The run plan is the one value that crosses: the decision provider returns a `RunPlan` (`model`, `steps`, `tool_names`, `toolsets`, `budget`, `stop`, `harness`, `client_transport`, `dependency_plan`, `initial_usage`, `render_receipt`), and `iterate_run` yields event dicts whose last event carries a `RunResult`.
 
@@ -80,4 +80,4 @@ Refusal codes added to the harness side: `RETRY_POLICY_INVALID`, `RETRY_NOT_ALLO
 | Side | Spec IDs |
 |---|---|
 | Provider | ARBORA-HOST-R007, ARBORA-HOST-R011, ARBORA-HOST-R027.1, ARBORA-A2A-R028, ARBORA-A2A-R029, ARBORA-A2A-R030 |
-| Consumer | MERISTEM-RUN-R001, MERISTEM-RUN-R008, MERISTEM-RUN-R014, MERISTEM-RUN-R016, MERISTEM-RUN-R019, MERISTEM-RUN-R024, MERISTEM-RUN-R025, MERISTEM-RUN-R027, MERISTEM-RUN-R034 |
+| Consumer | MERISTEM-RUN-R001, MERISTEM-RUN-R008, MERISTEM-RUN-R014, MERISTEM-RUN-R016, MERISTEM-RUN-R019, MERISTEM-RUN-R024, MERISTEM-RUN-R025, MERISTEM-RUN-R027, MERISTEM-RUN-R034, MERISTEM-RUN-R034.1 |

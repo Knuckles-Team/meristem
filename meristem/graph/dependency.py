@@ -26,6 +26,7 @@ from meristem.host_ports import (
     PlanConfirmer,
     PlanItem,
     ScaffoldPublisher,
+    StepGate,
     ToolCaller,
     ToolStepResult,
 )
@@ -1002,6 +1003,7 @@ async def _execute_dependency_plan(
     decision_port: DecisionPort | None = None,
     approval_waiter: ApprovalWaiter | None = None,
     agent_steps: AgentStepRunner | None = None,
+    step_gate: StepGate | None = None,
 ) -> None:
     """Refill a free slot after any successful prerequisite, not a whole wave.
 
@@ -1060,6 +1062,8 @@ async def _execute_dependency_plan(
     waiting: set[str] = set()
     interrupted: BaseException | None = None
     drain_error: BaseException | None = None
+    # The host's word that the next steps may start, while the run waits for it.
+    gate: asyncio.Task[None] | None = None
     failures: list[BaseException] = []
     tool_order = [task.task_id for task in graph.tasks if task.call is not None]
     tool_terminal_buffer: dict[str, tuple[str, dict[str, Any]]] = {}
@@ -1747,10 +1751,19 @@ async def _execute_dependency_plan(
                     # or a skipped arm the join does not wait for.
                     make_ready(child)
 
-    def next_ready() -> RunTask | None:
-        """The step to start now, or ``None``: by rank, and a slot only where one is needed."""
+    async def held(open_gate: StepGate) -> None:
+        """Wait until the host lets the run go on; its time stands still meanwhile."""
+        with clock.task(), clock.waiting(Wait.PERSON):
+            await open_gate(state.run_id)
+
+    def startable() -> list[list[tuple[int, int]]]:
+        """The queues with a step that can start now; a slot counts only where one is needed."""
         free = len(active) - len(waiting) < graph.max_concurrency
-        heads = [queue for queue in (ready if free else [], ready_unslotted) if queue]
+        return [queue for queue in (ready if free else [], ready_unslotted) if queue]
+
+    def next_ready() -> RunTask | None:
+        """The step to start now, or ``None``: by rank, then as declared."""
+        heads = startable()
         if not heads:
             return None
         return graph.tasks[heapq.heappop(min(heads))[1]]
@@ -1835,7 +1848,15 @@ async def _execute_dependency_plan(
     try:
         await progress({key: "done" for key in completed_tasks})
         while ready or ready_unslotted or active:
-            while (node := next_ready()) is not None:
+            if step_gate is not None and gate is None and startable():
+                gate = asyncio.create_task(
+                    held(step_gate), name=f"run:{state.run_id}:gate"
+                )
+            opened = gate is None
+            if gate is not None and gate.done():
+                gate.result()
+                gate, opened = None, True
+            while opened and (node := next_ready()) is not None:
                 pending.remove(node.task_id)
                 if node.task_id not in resumed:  # that one was counted before
                     state.step += 1
@@ -1863,7 +1884,8 @@ async def _execute_dependency_plan(
                 await progress({node.task_id: "in_progress"})
             with clock.waiting(Wait.TASKS):
                 done, _ = await asyncio.wait(
-                    active.values(), return_when=asyncio.FIRST_COMPLETED
+                    [*active.values(), *([gate] if gate is not None else [])],
+                    return_when=asyncio.FIRST_COMPLETED,
                 )
             for key in sorted(
                 (key for key, task in active.items() if task in done),
@@ -1951,6 +1973,9 @@ async def _execute_dependency_plan(
                 state.status = transition(state.status, RunEvent.STOP_BUDGET)
             else:
                 state.status = transition(state.status, RunEvent.CANCEL)
+        if gate is not None:
+            gate.cancel()
+            await asyncio.gather(gate, return_exceptions=True)
         for task in active.values():
             if not task.done():
                 task.cancel()
@@ -2064,6 +2089,7 @@ async def iterate_dependency_plan(
     decision_port: DecisionPort | None = None,
     approval_waiter: ApprovalWaiter | None = None,
     agent_steps: AgentStepRunner | None = None,
+    step_gate: StepGate | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """Stream public events without making child dispatch wait for a viewer.
 
@@ -2109,6 +2135,7 @@ async def iterate_dependency_plan(
                     decision_port=decision_port,
                     approval_waiter=approval_waiter,
                     agent_steps=agent_steps,
+                    step_gate=step_gate,
                 )
         finally:
             events.put_nowait(None)

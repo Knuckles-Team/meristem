@@ -541,3 +541,70 @@ async def test_a_snapshot_belongs_to_the_agents_and_the_order_of_its_plan(change
     Store(content)
     await refused(plan(**{change: other}), "binding differs")
     assert not host.steps
+
+
+class Pause:
+    """The pause of a host: steps start only while it is open."""
+
+    def __init__(self) -> None:
+        self.open, self.asked = asyncio.Event(), 0
+        self.open.set()
+        support.PORTS.step_gate = self
+
+    async def __call__(self, run_id: str) -> None:
+        self.asked += 1
+        await self.open.wait()
+
+
+async def paused_after_a(host: Host, pause: Pause, plan: RunPlan) -> tuple[Any, Store]:
+    """A run that was paused while ``a`` worked, and the end of ``a`` is recorded."""
+    host.gates = {"a": asyncio.Event()}
+    store = Store()
+    running = asyncio.create_task(started(plan))
+    await host.until(lambda: host.at_work == {"a"})
+    pause.open.clear()
+    host.gates["a"].set()
+    async with asyncio.timeout(2):
+        while json.loads(store.content or "{}")["task_states"].get("a") != "done":
+            await asyncio.sleep(0)
+    return running, store
+
+
+@pytest.mark.spec("MERISTEM-RUN-R034.1")
+async def test_a_paused_run_starts_nothing_and_goes_on_when_resumed():
+    host, pause = Host(), Pause()
+    plan = plan_of(agent("a"), agent("b", "a"), agent("c", "a"), agent("d", "b", "c"))
+    running, _ = await paused_after_a(host, pause, plan)
+    for _ in range(50):
+        await asyncio.sleep(0)
+    assert host.started == ["a"]
+    pause.open.set()
+    assert (await running).status is RunStatus.COMPLETED
+    assert host.started == ["a", "b", "c", "d"]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R034.1")
+async def test_a_run_that_stopped_while_paused_repeats_nothing():
+    host, pause = Host(), Pause()
+    plan = plan_of(agent("a"), agent("b", "a"))
+    running, store = await paused_after_a(host, pause, plan)
+    content = store.content
+    running.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await running
+    assert host.started == ["a"]
+    pause.open.set()
+    Store(content)
+    assert (await started(plan)).status is RunStatus.COMPLETED
+    assert host.started == ["a", "b"]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R034.1")
+async def test_a_host_can_end_a_paused_run():
+    async def too_long(run_id: str) -> None:
+        raise RuntimeError("PAUSED_TOO_LONG")
+
+    host = Host()
+    support.PORTS.step_gate = too_long
+    await refused(plan_of(agent("a")), "PAUSED_TOO_LONG")
+    assert not host.steps

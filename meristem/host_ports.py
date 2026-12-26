@@ -423,6 +423,13 @@ name the same child, so that a call after a restart finds the one that exists. I
 when the child has ended. Cancelling the call ends the child and everything below it.
 """
 
+StepGate = Callable[[str], Awaitable[None]]
+"""``(run_id) -> None``: returns when the run may start its next steps.
+
+The host holds a paused run here. Steps at work go on, and their ends are recorded; the
+time limit of the run stands still when nothing works. To raise ends the run.
+"""
+
 ModelProvider = Callable[[str], Any]
 """``(model_id) -> pydantic-ai Model`` with the host's credentials attached."""
 
@@ -765,6 +772,8 @@ class HostPorts:
     approval: ApprovalWaiter | None = None
     #: Runs a step of a received plan as an agent of its own.
     agent_steps: AgentStepRunner | None = None
+    #: Holds a paused run before it starts a step of its plan.
+    step_gate: StepGate | None = None
     models: ModelProvider | None = None
     #: The host's block around each tool; a run started in it names the tool as its outer.
     tool_scope: Callable[[Any], contextlib.AbstractContextManager[Any]] | None = None
