@@ -112,7 +112,8 @@ def _said(value: Any) -> str:
 
 def _shape(value: Any) -> list[str]:
     """The larger parts of an answer, each with its place, from the outside in."""
-    lines, level = [], [("", value)]
+    lines: list[str] = []
+    level = [("", value)]
     while level and len(lines) < _SHAPE_LINES:
         parts = [each for place, part in level for each in _children(part, place)]
         lines += [

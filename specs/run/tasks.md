@@ -221,3 +221,8 @@
   - Outcome: The model must get a bounded page and a way to the rest.
   - Refusal triggers: none.
   - Accept: `pytest tests/harness/test_large_answers.py -q`.
+- [x] T104 [US1] MERISTEM-RUN-R034 Run a step of a received plan as an agent of its own.
+  - Files: new: `meristem/graph/agent_steps.py`, `tests/graph/test_agent_steps.py`; edits: `meristem/graph/dependency.py`, `meristem/graph/checkpoint.py`, `meristem/graph/budget.py`, `meristem/graph/run_clock.py`, `meristem/graph/state.py`, `meristem/graph/executor.py`, `meristem/host_ports.py`.
+  - Outcome: Each step must run as the agent that the plan names, once.
+  - Refusal triggers: `AGENT_STEPS_UNAVAILABLE`, `AGENT_STEP_FAILED`.
+  - Accept: `pytest tests/graph/test_agent_steps.py -q`.

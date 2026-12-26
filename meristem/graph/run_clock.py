@@ -88,8 +88,14 @@ class Wait(Enum):
     PLACE = "place"
     #: A person; the time limit of the step ends it.
     PERSON = "person"
+    #: A run of its own, started for a step; it has its own limits.
+    RUN = "run"
     #: Tasks of the same run, which count for themselves.
     TASKS = "tasks"
+
+
+#: Waits that something else ends, so that the limit for a place does not.
+_BOUNDED = frozenset({Wait.PERSON, Wait.RUN})
 
 
 @dataclass(frozen=True)
@@ -107,7 +113,7 @@ class _Hold(Enum):
     WORKS = "works"
     #: Nothing works, and something waits for a place.
     PLACE = "place"
-    #: Everything only waits for persons.
+    #: Everything only waits for persons, or for runs with limits of their own.
     PERSON = "person"
 
 
@@ -250,7 +256,7 @@ class RunClock:
     @contextmanager
     def waiting(self, wait: Wait = Wait.PLACE) -> Generator[None]:
         """The task only waits in this block, for what ``wait`` says."""
-        places, people = int(wait is Wait.PLACE), int(wait is Wait.PERSON)
+        places, people = int(wait is Wait.PLACE), int(wait in _BOUNDED)
         with self._count(busy=-1, places=places, people=people):
             yield
 

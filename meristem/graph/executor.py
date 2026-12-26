@@ -400,11 +400,13 @@ async def iterate_run(
         tool_caller = request.ports.tool_caller()
         decision_port = request.ports.decision_port()
         approval_waiter = request.ports.approval_waiter()
+        agent_steps = request.ports.agent_step_runner()
         validate_dependency_plan(
             run_plan,
             tool_caller=tool_caller,
             decision_port=decision_port,
             approval_waiter=approval_waiter,
+            agent_steps=agent_steps,
         )
         graph_sources = [
             source
@@ -709,6 +711,7 @@ async def iterate_run(
                                             tool_caller=tool_caller,
                                             decision_port=decision_port,
                                             approval_waiter=approval_waiter,
+                                            agent_steps=agent_steps,
                                             checkpoint=checkpoint,
                                             event_publisher=event_publisher,
                                             child_records=child_records,

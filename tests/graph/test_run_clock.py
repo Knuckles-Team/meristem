@@ -33,6 +33,30 @@ LIMIT = 0.2
 LONGER = 0.35
 
 
+@pytest.fixture(autouse=True)
+async def own_time(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A loop whose time goes on only while nothing works, so a busy machine is no fault.
+
+    A test with a loop in another thread has the real time, as one can not see the other.
+    """
+    if "another_loop" in request.node.name:
+        return
+    loop: Any = asyncio.get_running_loop()
+    time, select = loop.time(), loop._selector.select
+
+    def wait(timeout: float | None) -> Any:
+        nonlocal time
+        ready = select(0 if timeout is not None else None)
+        if not ready and timeout:
+            time += timeout
+        return ready
+
+    monkeypatch.setattr(loop, "time", lambda: time)
+    monkeypatch.setattr(loop._selector, "select", wait)
+
+
 class _Host:
     """Gives places after ``waits`` seconds and counts those that are taken."""
 

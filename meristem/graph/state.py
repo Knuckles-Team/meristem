@@ -22,6 +22,7 @@ from pydantic_ai.usage import RunUsage
 from meristem.harness.coding_toolset import CodingConfig
 from meristem.harness.held_item import HeldOutputConfig
 from meristem.host_ports import (
+    AgentPin,
     ClientCapabilityTransport,
     HostPorts,
     PlanState,
@@ -388,6 +389,18 @@ class ApprovalWaiterUnavailable(RuntimeError):
     """An approval step was received without a host ApprovalWaiter."""
 
 
+class AgentStepsUnavailable(RuntimeError):
+    """A plan with an agent step was received without a host that starts agents."""
+
+    code = "AGENT_STEPS_UNAVAILABLE"
+
+
+class AgentStepFailed(RuntimeError):
+    """The output of the plan needs an agent step that ended without a result."""
+
+    code = "AGENT_STEP_FAILED"
+
+
 class BranchVerdictInvalid(RuntimeError):
     """A branch verdict named an arm the branch step does not declare."""
 
@@ -469,6 +482,12 @@ class RunTask:
     join: Mapping[str, Any] | None = None
     decision: Mapping[str, Any] | None = None
     approval: Mapping[str, Any] | None = None
+    #: The agent that works on this step; the host starts it (MERISTEM-RUN-R034).
+    agent: AgentPin | None = None
+    #: Which of the ready steps starts first, 0 before 1; all steps have one or none.
+    start_rank: int | None = None
+    #: Whether every dependency needs a result, or only has to have ended.
+    starts_after: Literal["success", "end"] = "success"
 
 
 @dataclass(frozen=True)
@@ -821,6 +840,8 @@ __all__ = [
     "TaskStatus",
     "TaskTransitionRefused",
     "ToolCallerUnavailable",
+    "AgentStepFailed",
+    "AgentStepsUnavailable",
     "DecisionPortUnavailable",
     "ApprovalWaiterUnavailable",
     "BranchVerdictInvalid",

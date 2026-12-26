@@ -10,6 +10,7 @@
         "meristem/core/paths.py",
         "meristem/graph/__init__.py",
         "meristem/graph/active_input.py",
+        "meristem/graph/agent_steps.py",
         "meristem/graph/budget.py",
         "meristem/graph/builder.py",
         "meristem/graph/checkpoint.py",

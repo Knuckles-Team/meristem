@@ -23,6 +23,7 @@ from pydantic_ai.usage import RunUsage
 
 from meristem.host_ports import RunCheckpointPort
 
+from .agent_steps import pin_fields
 from .media import descriptor as media_descriptor
 from .run_clock import RunClock, Spent
 from .state import DependencyPlan, GraphState, RunPlan, RunStatus, TaskStatus
@@ -61,6 +62,8 @@ class _Snapshot(BaseModel):
     #: All time in which the run was open, and the part in which it waited for a place.
     open_seconds: float = Field(default=0.0, ge=0, allow_inf_nan=False)
     place_seconds: float = Field(default=0.0, ge=0, allow_inf_nan=False)
+    #: How agent steps ended, and why other steps were skipped after them.
+    step_ends: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 def _canonical(value: Any) -> str:
@@ -100,14 +103,19 @@ def _tool_descriptor(plan: RunPlan) -> list[dict[str, Any]]:
                 "tool": task.call.tool,
                 "arguments": task.call.arguments,
             }
-        tasks.append(
-            {
-                "task_id": task.task_id,
-                "prompt": task.prompt,
-                "depends_on": list(task.depends_on),
-                "call": call,
-            }
-        )
+        descriptor: dict[str, Any] = {
+            "task_id": task.task_id,
+            "prompt": task.prompt,
+            "depends_on": list(task.depends_on),
+            "call": call,
+        }
+        if task.agent is not None:
+            descriptor["agent"] = pin_fields(task.agent)
+        if task.start_rank is not None:
+            descriptor["start_rank"] = task.start_rank
+        if task.starts_after != "success":
+            descriptor["starts_after"] = task.starts_after
+        tasks.append(descriptor)
     return tasks
 
 
@@ -239,6 +247,9 @@ class RunCheckpoint:
         self.task_histories: dict[str, list[Any]] = {}
         self.task_states: dict[str, TaskStatus] = {}
         self.dependency_outputs: dict[str, Any] = {}
+        self.step_ends: dict[str, dict[str, Any]] = {}
+        #: Agent steps that were at work when the run stopped; the host still has them.
+        self.resumed_agents: frozenset[str] = frozenset()
         self.elapsed = 0.0
         self.spent = Spent()
         #: Says how long the run only waited; the executor sets it at the start.
@@ -318,7 +329,8 @@ class RunCheckpoint:
             self.digest,
         ):
             raise CheckpointUnavailable("checkpoint run or plan binding differs")
-        if saved.phase == "step_inflight" or self._active_view(saved.task_states):
+        resumed = self._active_agents(saved)
+        if resumed is None:
             raise CheckpointUnavailable("interrupted step has uncertain effects")
         _usage_values(saved.usage)
         # Validate structured child outputs with the same finite JSON codec
@@ -343,8 +355,12 @@ class RunCheckpoint:
         self.task_histories = {
             key: _messages(value) for key, value in saved.task_messages.items()
         }
-        self.task_states = dict(saved.task_states)
+        self.resumed_agents = resumed
+        self.task_states = {
+            key: state for key, state in saved.task_states.items() if key not in resumed
+        }
         self.dependency_outputs = dict(saved.dependency_outputs)
+        self.step_ends = dict(saved.step_ends)
         self.state.step = saved.next_step
         self.state.outputs = list(saved.outputs)
         self.state.usage = dict(saved.usage)
@@ -356,9 +372,26 @@ class RunCheckpoint:
         self.started = time.monotonic()
         self.restored = True
 
-    @staticmethod
-    def _active_view(task_states: Mapping[str, TaskStatus]) -> bool:
-        return any(state is TaskStatus.ACTIVE for state in task_states.values())
+    def _active_agents(self, saved: _Snapshot) -> frozenset[str] | None:
+        """The agent steps at work in ``saved``, or ``None`` when another effect is uncertain.
+
+        The host knows the child of an agent step by its run and task, so to ask again
+        starts nothing twice. No other step has that promise.
+        """
+        active = frozenset(
+            key
+            for key, state in saved.task_states.items()
+            if state is TaskStatus.ACTIVE
+        )
+        if not active:
+            return None if saved.phase == "step_inflight" else active
+        graph = self.plan.dependency_plan
+        agents = {
+            task.task_id
+            for task in (graph.tasks if graph is not None else ())
+            if task.agent is not None
+        }
+        return active if active <= agents else None
 
     def _validate_shape(self, saved: _Snapshot) -> None:
         graph = self.plan.dependency_plan
@@ -397,8 +430,13 @@ class RunCheckpoint:
             raise CheckpointUnavailable("checkpoint dependency outputs are incomplete")
         if set(saved.task_messages) - completed:
             raise CheckpointUnavailable("checkpoint dependency history is invalid")
+        ended = {key for key, state in saved.task_states.items() if state.is_terminal}
+        if set(saved.step_ends) - ended or (ended - completed) - set(saved.step_ends):
+            raise CheckpointUnavailable("checkpoint step ends are invalid")
         for key in completed:
-            if not set(nodes[key].depends_on) <= completed:
+            # Such a step may have gone on without a result of each dependency.
+            free = nodes[key].starts_after == "end" or nodes[key].join is not None
+            if not free and not set(nodes[key].depends_on) <= completed:
                 raise CheckpointUnavailable("checkpoint dependency order is invalid")
         if saved.next_step < len(completed) or saved.next_step > len(nodes):
             raise CheckpointUnavailable(
@@ -475,6 +513,13 @@ class RunCheckpoint:
         if history is not None:
             self.task_histories[task_id] = list(history)
 
+    def record_end(
+        self, task_id: str, status: TaskStatus, end: Mapping[str, Any]
+    ) -> None:
+        """Keep how a step ended that has no output, as the scheduler admitted it."""
+        self.task_states[task_id] = status
+        self.step_ends[task_id] = json.loads(_canonical(dict(end)))
+
     async def save(
         self,
         phase: Literal["completed", "step_inflight"],
@@ -542,6 +587,7 @@ class RunCheckpoint:
             elapsed_seconds=self.elapsed + self._worked(),
             open_seconds=spent.open_s,
             place_seconds=spent.place_s,
+            step_ends=self.step_ends,
         )
         content = _canonical(snapshot.model_dump(mode="json"))
         if len(content.encode("utf-8")) > MAX_CHECKPOINT_BYTES:

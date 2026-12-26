@@ -17,6 +17,8 @@ from .runner import (
     run_graph,
 )
 from .state import (
+    AgentStepFailed,
+    AgentStepsUnavailable,
     ApprovalRejected,
     ApprovalTimedOut,
     ApprovalWaiterUnavailable,
@@ -50,6 +52,8 @@ from .state import (
 )
 
 __all__ = [
+    "AgentStepFailed",
+    "AgentStepsUnavailable",
     "AgentRunExecutor",
     "BindingUnresolved",
     "DependencyPlan",

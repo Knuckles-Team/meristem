@@ -18,6 +18,8 @@ from pydantic_ai.usage import UsageLimits
 
 from meristem.harness.tool_action_guard import ToolActionRefused, admit_tool_action
 from meristem.host_ports import (
+    AgentStep,
+    AgentStepRunner,
     ApprovalWaiter,
     DecisionPort,
     DurableRunEventPublisher,
@@ -28,6 +30,16 @@ from meristem.host_ports import (
     ToolStepResult,
 )
 
+from .agent_steps import (
+    AgentExecution,
+    child_usage,
+    end_record,
+    is_pin,
+    pin_fields,
+    prompt_inputs,
+    run_agent_step,
+    step_inputs,
+)
 from .budget import SharedBudget
 from .checkpoint import RunCheckpoint
 from .live_events import (
@@ -38,6 +50,8 @@ from .live_events import (
 )
 from .run_clock import RunClock, Wait
 from .state import (
+    AgentStepFailed,
+    AgentStepsUnavailable,
     ApprovalRejected,
     ApprovalTimedOut,
     ApprovalWaiterUnavailable,
@@ -190,6 +204,11 @@ class _ControlExecution:
     taken: tuple[str, ...] | None = None
 
 
+def _survives_skip(task: RunTask) -> bool:
+    """Whether a skipped dependency only counts as met for ``task``."""
+    return task.join is not None or task.starts_after == "end"
+
+
 def arm_closure(
     root: str,
     nodes: Mapping[str, RunTask],
@@ -198,7 +217,8 @@ def arm_closure(
     """The tasks a not-taken arm skips and the joins that survive it.
 
     Starting at the arm target ``root``, every descendant is skipped except a
-    join: a join survives a skipped parent and only counts that parent as met.
+    join, or a step that starts after an end: such a one survives a skipped
+    parent and only counts that parent as met.
     Returns ``(skipped, edges)`` where each edge is ``(skipped_parent, join)``.
     An arm target that is itself a join skips nothing.
     """
@@ -212,7 +232,7 @@ def arm_closure(
         key = stack.pop()
         skipped.append(key)
         for child in children[key]:
-            if nodes[child].join is not None:
+            if _survives_skip(nodes[child]):
                 edges.append((key, child))
             elif child not in seen:
                 seen.add(child)
@@ -736,6 +756,8 @@ def _validate_control_tasks(
             continue
         kind = kinds[0]
         spec = getattr(task, kind)
+        if task.agent is not None and kind != "join":
+            raise ValueError("a task is one kind of step")
         if len(kinds) > 1 or task.call is not None:
             raise ValueError("a control step carries one control kind and no call")
         if not isinstance(spec, Mapping) or not set(spec) <= dict(_CONTROL_KEYS)[kind]:
@@ -758,6 +780,9 @@ def _validate_control_tasks(
                     or arm["target_task_id"] not in children[task.task_id]
                 ):
                     raise ValueError("branch arm must target a direct dependent")
+                target = nodes[arm["target_task_id"]]
+                if target.starts_after == "end" and target.join is None:
+                    raise ValueError("a branch arm must target a step that needs it")
                 targets.append(arm["target_task_id"])
             default = spec.get("default_arm")
             if len(set(targets)) != len(targets) or (
@@ -805,12 +830,40 @@ def _validate_control_tasks(
         )
 
 
+def _validate_starts(graph: DependencyPlan) -> None:
+    """Refuse agents, ranks and conditions that do not fit their step."""
+    ranks = [task.start_rank for task in graph.tasks]
+    if any(rank is not None for rank in ranks) and any(
+        type(rank) is not int or rank < 0 for rank in ranks
+    ):
+        raise ValueError("all tasks have a start rank, or none has one")
+    for task in graph.tasks:
+        if task.agent is not None:
+            if not is_pin(task.agent):
+                raise ValueError("an agent step names id, version and definition")
+            if task.call is not None:
+                raise ValueError("a task is one kind of step")
+            if not task.prompt.strip():
+                raise ValueError("an agent step must have a nonempty prompt")
+        if task.starts_after not in ("success", "end"):
+            raise ValueError("a task starts after a success or after an end")
+        if task.starts_after == "end" and (
+            not task.depends_on
+            or task.call is not None
+            or _control_kind(task) not in (None, "join")
+        ):
+            raise ValueError(
+                "only a prompt, an agent or a join can start after the end of others"
+            )
+
+
 def validate_dependency_plan(
     plan: RunPlan,
     *,
     tool_caller: ToolCaller | None = None,
     decision_port: DecisionPort | None = None,
     approval_waiter: ApprovalWaiter | None = None,
+    agent_steps: AgentStepRunner | None = None,
 ) -> None:
     """Refuse malformed or over-budget plans before constructing a model."""
     graph = plan.dependency_plan
@@ -915,6 +968,7 @@ def validate_dependency_plan(
         graph.output_task_id
     }:
         raise ValueError("every task must contribute to the output task")
+    _validate_starts(graph)
     _validate_control_tasks(
         graph,
         nodes,
@@ -922,6 +976,8 @@ def validate_dependency_plan(
         decision_port=decision_port,
         approval_waiter=approval_waiter,
     )
+    if agent_steps is None and any(task.agent is not None for task in graph.tasks):
+        raise AgentStepsUnavailable("AGENT_STEPS_UNAVAILABLE")
     if tool_tasks and tool_caller is None:
         raise ToolCallerUnavailable(
             "dependency plan contains tool steps but no host ToolCaller is bound"
@@ -945,6 +1001,7 @@ async def _execute_dependency_plan(
     scaffold_publisher: ScaffoldPublisher | None = None,
     decision_port: DecisionPort | None = None,
     approval_waiter: ApprovalWaiter | None = None,
+    agent_steps: AgentStepRunner | None = None,
 ) -> None:
     """Refill a free slot after any successful prerequisite, not a whole wave.
 
@@ -955,18 +1012,24 @@ async def _execute_dependency_plan(
     assert graph is not None
     nodes = {task.task_id: task for task in graph.tasks}
     order = {task.task_id: index for index, task in enumerate(graph.tasks)}
+    # Which ready step starts first is a matter of the plan alone, so that a
+    # restored run keeps the order.
+    start_key = {
+        task.task_id: (task.start_rank or 0, order[task.task_id])
+        for task in graph.tasks
+    }
     indegree = {key: len(task.depends_on) for key, task in nodes.items()}
     children: dict[str, list[str]] = {key: [] for key in nodes}
-    for node in graph.tasks:
-        for dep in node.depends_on:
-            children[dep].append(node.task_id)
+    for declared in graph.tasks:
+        for dep in declared.depends_on:
+            children[dep].append(declared.task_id)
     active: dict[str, asyncio.Task[Any]] = {}
     # One machine state per declared task; every change goes through
     # transition_task.  A restored checkpoint seeds the done tasks.
     task_state: dict[str, TaskStatus] = {key: TaskStatus.BLOCKED for key in nodes}
     if checkpoint is not None and checkpoint.restored:
         for key, stored in checkpoint.task_states.items():
-            if key in nodes and stored is TaskStatus.DONE:
+            if key in nodes and stored.is_terminal:
                 task_state[key] = stored
     completed_tasks = {
         key for key, stored in task_state.items() if stored is TaskStatus.DONE
@@ -976,12 +1039,24 @@ async def _execute_dependency_plan(
         if checkpoint is not None and checkpoint.restored
         else {}
     )
-    for key in completed_tasks:
+    # How agent steps ended, and why others were skipped after them.
+    ends: dict[str, dict[str, Any]] = (
+        dict(checkpoint.step_ends)
+        if checkpoint is not None and checkpoint.restored
+        else {}
+    )
+    resumed = checkpoint.resumed_agents if checkpoint is not None else frozenset()
+    for key, stored in task_state.items():
         for child in children[key]:
-            indegree[child] -= 1
-    ready: list[int] = []
-    pending = set(nodes) - completed_tasks
-    # Approval steps hold no concurrency slot while they wait on the host.
+            if stored is TaskStatus.DONE or (
+                stored.is_terminal and nodes[child].starts_after == "end"
+            ):
+                indegree[child] -= 1
+    ready: list[tuple[int, int]] = []
+    # Steps that only wait on the host hold no concurrency slot, and none of
+    # them waits for one.
+    ready_unslotted: list[tuple[int, int]] = []
+    pending = {key for key, stored in task_state.items() if not stored.is_terminal}
     waiting: set[str] = set()
     interrupted: BaseException | None = None
     drain_error: BaseException | None = None
@@ -1002,7 +1077,7 @@ async def _execute_dependency_plan(
     publication_failed = False
     while (
         tool_terminal_cursor < len(tool_order)
-        and tool_order[tool_terminal_cursor] in completed_tasks
+        and task_state[tool_order[tool_terminal_cursor]].is_terminal
     ):
         tool_terminal_cursor += 1
 
@@ -1273,10 +1348,25 @@ async def _execute_dependency_plan(
 
     async def execute(task: RunTask) -> Any:
         # A join reads only the arms it waited for; a skipped parent has no output.
-        dependency_outputs = {
-            dep: outputs[dep] for dep in task.depends_on if dep in outputs
-        }
+        dependency_outputs = prompt_inputs(task, outputs, ends)
         task_step = step_by_task[task.task_id]
+        if task.agent is not None:
+            assert agent_steps is not None
+            with clock.waiting(Wait.RUN):
+                ended = await run_agent_step(
+                    agent_steps,
+                    AgentStep(
+                        run_id=state.run_id,
+                        plan_id=graph.plan_id,
+                        task_id=task.task_id,
+                        agent=task.agent,
+                        prompt=task.prompt,
+                        inputs=step_inputs(task, outputs, ends),
+                    ),
+                )
+            # Its agent may have read anything, and its output goes on from here.
+            state.untrusted_seen = True
+            return ended
         if task.branch is not None:
             return await _apply_branch(
                 task,
@@ -1535,8 +1625,22 @@ async def _execute_dependency_plan(
         finish_after_event = False
         output = result.output
         text = output if isinstance(output, str) else json.dumps(output, sort_keys=True)
-        control = isinstance(result, _ControlExecution)
-        history = None if control else list(result.all_messages())
+        if isinstance(result, _ControlExecution | AgentExecution):
+            history = None
+        else:
+            history = list(result.all_messages())
+        if isinstance(result, AgentExecution):
+            ends[key] = end_record(result.result)
+            # Counted with the record of the end and no sooner: a snapshot between
+            # the two would make a restored run count it again.
+            try:
+                budget.add_child(child_usage(result.result))
+            except UsageLimitExceeded:
+                fields = agent_fields(key, result)
+                event("task_completed", key, status="completed", output=text, **fields)
+                raise
+            if checkpoint is not None:
+                checkpoint.step_ends[key] = ends[key]
         outputs[key] = text
         if key == graph.output_task_id:
             state.outputs = [text]
@@ -1555,7 +1659,13 @@ async def _execute_dependency_plan(
                 # The terminal snapshot records the run state exactly; it is
                 # never inferred from Running.
                 await checkpoint.save("completed")
-        event("task_completed", key, status="completed", output=text)
+        event(
+            "task_completed",
+            key,
+            status="completed",
+            output=text,
+            **agent_fields(key, result),
+        )
         if finish_after_event and state.status is RunStatus.RUNNING:
             await finish_run()
         if isinstance(result, _ControlExecution) and result.taken is not None:
@@ -1566,6 +1676,85 @@ async def _execute_dependency_plan(
                 return (key, *await flush_tool_terminals())
         return (key,)
 
+    def agent_fields(key: str, result: Any = None) -> dict[str, Any]:
+        """The agent of a step for its events, with its end when it has one."""
+        pin = nodes[key].agent
+        if pin is None:
+            return {}
+        fields: dict[str, Any] = {"agent": pin_fields(pin)}
+        if isinstance(result, AgentExecution):
+            fields |= end_record(result.result)
+        return fields
+
+    async def agent_step_missed(key: str, result: AgentExecution) -> tuple[str, ...]:
+        """An agent step ended without a result: only what needs it is skipped."""
+        cancelled = result.result.status == "cancelled"
+        task_state[key] = transition_task(
+            task_state[key], TaskEvent.CANCEL if cancelled else TaskEvent.FAIL
+        )
+        ends[key] = end_record(result.result)
+        event(
+            "task_cancelled" if cancelled else "task_failed",
+            key,
+            status=result.result.status,
+            **agent_fields(key, result),
+        )
+        budget.add_child(child_usage(result.result))
+        gone = [key]
+        stack = [key]
+        while stack:
+            for child in children[stack.pop()]:
+                if task_state[child].is_terminal:
+                    continue
+                if nodes[child].starts_after == "end":
+                    indegree[child] -= 1
+                    if indegree[child] == 0:
+                        make_ready(child)
+                    continue
+                task_state[child] = transition_task(
+                    task_state[child],
+                    TaskEvent.SKIP,
+                    {"ancestor_failed_or_cancelled": True},
+                )
+                ends[child] = {"reason": f"needs:{key}"}
+                pending.discard(child)
+                tool_skipped.add(child)
+                event("task_skipped", child, status="skipped", reason=f"needs:{key}")
+                gone.append(child)
+                stack.append(child)
+        if checkpoint is not None:
+            sync_usage()
+            for name in gone:
+                checkpoint.record_end(name, task_state[name], ends[name])
+            await checkpoint.save("completed")
+        # A tool that finished behind a skipped one waits only for its place.
+        return await flush_tool_terminals()
+
+    async def release(keys: tuple[str, ...]) -> None:
+        """Make ready what only waited for ``keys``, which have a result now."""
+        await progress({key: "done" for key in keys})
+        for released_key in keys:
+            if state.status is RunStatus.RUNNING and any(
+                m in _output_text(outputs[released_key]) for m in plan.stop.stop_markers
+            ):
+                state.status = transition(state.status, RunEvent.STOP_REQUESTED)
+            for child in children[released_key]:
+                if task_state[child].is_terminal:
+                    continue  # a not-taken arm target
+                indegree[child] -= 1
+                if indegree[child] == 0:
+                    # Every parent of a released child is done
+                    # or a skipped arm the join does not wait for.
+                    make_ready(child)
+
+    def next_ready() -> RunTask | None:
+        """The step to start now, or ``None``: by rank, and a slot only where one is needed."""
+        free = len(active) - len(waiting) < graph.max_concurrency
+        heads = [queue for queue in (ready if free else [], ready_unslotted) if queue]
+        if not heads:
+            return None
+        return graph.tasks[heapq.heappop(min(heads))[1]]
+
     async def counted(task: RunTask) -> Any:
         with clock.task():
             return await execute(task)
@@ -1574,7 +1763,9 @@ async def _execute_dependency_plan(
         task_state[key] = transition_task(
             task_state[key], TaskEvent.DEPS_MET, {"all_parents_done": True}
         )
-        heapq.heappush(ready, order[key])
+        task = nodes[key]
+        unslotted = task.approval is not None or task.agent is not None
+        heapq.heappush(ready_unslotted if unslotted else ready, start_key[key])
 
     def skip_one(key: str, arm: str, branch: str) -> None:
         task_state[key] = transition_task(
@@ -1597,11 +1788,13 @@ async def _execute_dependency_plan(
         indegree[join] -= 1
         if indegree[join] > 0:
             return
-        if all(task_state[dep] is TaskStatus.SKIPPED for dep in nodes[join].depends_on):
+        if nodes[join].starts_after == "success" and all(
+            task_state[dep] is TaskStatus.SKIPPED for dep in nodes[join].depends_on
+        ):
             # Every arm into this join was not taken, so it is not taken.
             skip_one(join, arm, branch)
             for child in children[join]:
-                if nodes[child].join is not None:
+                if _survives_skip(nodes[child]):
                     settle_join(child, arm, branch)
                 else:
                     skip_arm(child, branch, arm)
@@ -1641,11 +1834,11 @@ async def _execute_dependency_plan(
 
     try:
         await progress({key: "done" for key in completed_tasks})
-        while ready or active:
-            while ready and len(active) - len(waiting) < graph.max_concurrency:
-                node = graph.tasks[heapq.heappop(ready)]
+        while ready or ready_unslotted or active:
+            while (node := next_ready()) is not None:
                 pending.remove(node.task_id)
-                state.step += 1
+                if node.task_id not in resumed:  # that one was counted before
+                    state.step += 1
                 step_by_task[node.task_id] = state.step
                 if checkpoint is not None:
                     sync_usage()
@@ -1656,12 +1849,17 @@ async def _execute_dependency_plan(
                     TaskEvent.DISPATCH,
                     {"permit_held": True},
                 )
-                if node.approval is not None:
+                if node.approval is not None or node.agent is not None:
                     waiting.add(node.task_id)
                 active[node.task_id] = asyncio.create_task(
                     counted(node), name=f"run:{state.run_id}:task:{node.task_id}"
                 )
-                event("task_started", node.task_id, status="running")
+                event(
+                    "task_started",
+                    node.task_id,
+                    status="running",
+                    **agent_fields(node.task_id),
+                )
                 await progress({node.task_id: "in_progress"})
             with clock.waiting(Wait.TASKS):
                 done, _ = await asyncio.wait(
@@ -1701,6 +1899,17 @@ async def _execute_dependency_plan(
                         **tool_event_fields(record),
                     )
                 else:
+                    if (
+                        isinstance(result, AgentExecution)
+                        and result.result.status != "done"
+                    ):
+                        if run_running():
+                            await release(await agent_step_missed(key, result))
+                        else:
+                            task_state[key] = transition_task(
+                                task_state[key], TaskEvent.FAIL
+                            )
+                        continue
                     try:
                         task_state[key] = transition_task(
                             task_state[key],
@@ -1712,30 +1921,20 @@ async def _execute_dependency_plan(
                         # round has its complete refused by the guard; its
                         # output is discarded with the failed run.
                         continue
-                    released = await completed(key, result)
-                    await progress({key: "done" for key in released})
-                    for released_key in released:
-                        if state.status is RunStatus.RUNNING and any(
-                            m in _output_text(outputs[released_key])
-                            for m in plan.stop.stop_markers
-                        ):
-                            state.status = transition(
-                                state.status, RunEvent.STOP_REQUESTED
-                            )
-                        for child in children[released_key]:
-                            if task_state[child].is_terminal:
-                                continue  # a not-taken arm target
-                            indegree[child] -= 1
-                            if indegree[child] == 0:
-                                # Every parent of a released child is done
-                                # or a skipped arm the join does not wait for.
-                                make_ready(child)
+                    await release(await completed(key, result))
             if failures:
                 if len(failures) > 1:
                     failures[0].all_failures = tuple(failures)  # type: ignore[attr-defined]
                 raise failures[0]
             if state.status.stop_reason is not None:
                 break
+        if graph.output_task_id in ends and graph.output_task_id not in outputs:
+            root = ends[graph.output_task_id].get("reason", "")
+            missed = root.removeprefix("needs:") if root.startswith("needs:") else ""
+            named = missed or graph.output_task_id
+            raise AgentStepFailed(
+                f"AGENT_STEP_FAILED: {named}: {ends[named].get('reason', '')}"
+            )
         if graph.output_task_id in outputs and not state.outputs:
             state.outputs.append(_output_text(outputs[graph.output_task_id]))
     except BaseException as exc:
@@ -1785,6 +1984,18 @@ async def _execute_dependency_plan(
                     status="failed",
                     error_type=type(task.exception()).__name__,
                     **tool_event_fields(record),
+                )
+            elif (
+                isinstance(ended := task.result(), AgentExecution)
+                and ended.result.status != "done"
+            ):
+                task_state[key] = transition_task(task_state[key], TaskEvent.FAIL)
+                skip_descendants(key)
+                event(
+                    "task_failed",
+                    key,
+                    status=ended.result.status,
+                    **agent_fields(key, ended),
                 )
             elif not publication_failed:
                 # A sibling that finishes after the run failed or cancelled
@@ -1852,6 +2063,7 @@ async def iterate_dependency_plan(
     scaffold_publisher: ScaffoldPublisher | None = None,
     decision_port: DecisionPort | None = None,
     approval_waiter: ApprovalWaiter | None = None,
+    agent_steps: AgentStepRunner | None = None,
 ) -> AsyncGenerator[dict[str, Any], None]:
     """Stream public events without making child dispatch wait for a viewer.
 
@@ -1896,6 +2108,7 @@ async def iterate_dependency_plan(
                     scaffold_publisher=scaffold_publisher,
                     decision_port=decision_port,
                     approval_waiter=approval_waiter,
+                    agent_steps=agent_steps,
                 )
         finally:
             events.put_nowait(None)

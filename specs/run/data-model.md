@@ -10,6 +10,12 @@ The records below are the types the run rows add. The row that defines each type
 - `DecisionPort` and `ApprovalWaiter` in the same file (`MERISTEM-RUN-R018.1`): the async callables the host binds through `HostPorts.decision` and `HostPorts.approval`.
 - `DecisionPortUnavailable`, `ApprovalWaiterUnavailable`, `BranchVerdictInvalid`, `ApprovalRejected`, `ApprovalTimedOut` and `DecisionAbstained` in `meristem/graph/state.py` (`MERISTEM-RUN-R018.1` to `MERISTEM-RUN-R018.5`): the refusal classes of the control steps.
 
+## Agent steps
+
+- `RunTask.agent`, `RunTask.start_rank` and `RunTask.starts_after` in `meristem/graph/state.py` (`MERISTEM-RUN-R034`): the pinned agent of a step, its place among ready steps, and whether it needs a result of its dependencies or only their end.
+- `AgentPin`, `AgentStep`, `StepOutput`, `AgentStepResult` and `AgentStepRunner` in `meristem/host_ports.py` (`MERISTEM-RUN-R034`): what the harness hands to the host for one step, and how its agent ended. The host binds the runner through `HostPorts.agent_steps`.
+- `_Snapshot.step_ends` in `meristem/graph/checkpoint.py` (`MERISTEM-RUN-R034`): the child, the reason and the use of each ended agent step, and the reason of each step skipped after one.
+
 ## Durable orchestration
 
 - `RetryPolicy` in `meristem/graph/state.py` (`MERISTEM-RUN-R023`): `max_attempts`, `backoff_ms`, `backoff_factor`, `jitter_ms` and `retry_on`, received per task; `_Snapshot.task_attempts` counts attempts started.

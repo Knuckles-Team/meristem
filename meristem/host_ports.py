@@ -366,6 +366,63 @@ The waiter owns its timeout on a clock or event the host injects; the harness
 never sleeps for it. Cancelling the awaiting task cancels the wait.
 """
 
+
+@dataclass(frozen=True, slots=True)
+class AgentPin:
+    """One agent in one definition; the host's words, which the harness never reads."""
+
+    agent_id: str
+    version: str
+    definition_digest: str
+
+
+@dataclass(frozen=True, slots=True)
+class StepOutput:
+    """What a dependency left for the step after it."""
+
+    status: Literal["done", "missing"]
+    value: Any = None
+    #: Why there is no value.
+    reason: str = ""
+    #: The host's name for the whole output, when ``value`` is only a part of it.
+    output_ref: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class AgentStep:
+    """One step of a received plan for the agent that it names."""
+
+    run_id: str
+    plan_id: str
+    task_id: str
+    agent: AgentPin
+    #: The text of the task alone; what its dependencies left is in ``inputs``.
+    prompt: str
+    inputs: Mapping[str, StepOutput]
+
+
+@dataclass(frozen=True, slots=True)
+class AgentStepResult:
+    """How the agent of one step ended, with everything that it started."""
+
+    status: Literal["done", "failed", "refused", "cancelled"]
+    output: str = ""
+    output_ref: str = ""
+    child_run_id: str = ""
+    #: ``requests``, ``tool_calls``, ``input_tokens`` and ``output_tokens`` of the whole tree.
+    usage: Mapping[str, int] = field(default_factory=dict)
+    #: A closed code of the host for every status but ``done``.
+    reason: str = ""
+
+
+AgentStepRunner = Callable[[AgentStep], Awaitable[AgentStepResult]]
+"""``(step) -> how its agent ended``.
+
+The host starts exactly the pinned agent or answers ``refused``. The same run and task
+name the same child, so that a call after a restart finds the one that exists. It returns
+when the child has ended. Cancelling the call ends the child and everything below it.
+"""
+
 ModelProvider = Callable[[str], Any]
 """``(model_id) -> pydantic-ai Model`` with the host's credentials attached."""
 
@@ -706,6 +763,8 @@ class HostPorts:
     sandbox_processes: SandboxProcessProvider | None = None
     liveness_wait: LivenessWait | None = None
     approval: ApprovalWaiter | None = None
+    #: Runs a step of a received plan as an agent of its own.
+    agent_steps: AgentStepRunner | None = None
     models: ModelProvider | None = None
     #: The host's block around each tool; a run started in it names the tool as its outer.
     tool_scope: Callable[[Any], contextlib.AbstractContextManager[Any]] | None = None
@@ -744,6 +803,10 @@ class HostPorts:
     def approval_waiter(self) -> ApprovalWaiter | None:
         """The host-bound approval waiter, or ``None`` without a host."""
         return self.approval
+
+    def agent_step_runner(self) -> AgentStepRunner | None:
+        """The host-bound start of an agent for one step, or ``None`` without a host."""
+        return self.agent_steps
 
     def engine_decision_port(self) -> EngineDecisionPort | None:
         """The host-bound engine decision port, or ``None`` without a host.

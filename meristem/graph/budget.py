@@ -220,6 +220,21 @@ class SharedBudget(AbstractCapability[Any]):
         if local_usage is not None:
             local_usage.tool_calls += 1
 
+    def add_child(self, used: RunUsage) -> None:
+        """Count what a run started for one step has used; a bound that it passed ends this run."""
+        self.usage.incr(used)
+        requests = self.limits.request_limit
+        if requests is not None and self.usage.requests > requests:
+            raise UsageLimitExceeded(
+                f"An agent step passed the request_limit of {requests}"
+            )
+        calls = self.limits.tool_calls_limit
+        if calls is not None and self.usage.tool_calls > calls:
+            raise UsageLimitExceeded(
+                f"An agent step passed the tool_calls_limit of {calls}"
+            )
+        self.limits.check_tokens(self.usage)
+
     def _ensure_live(self) -> None:
         """Ordinary run budgets remain valid for their owning run."""
 
@@ -318,6 +333,10 @@ class _SharedBudgetView(SharedBudget):
 
     def reserve_tool_call(self) -> None:
         self._owner._reserve_tool_call(self.usage)
+
+    def add_child(self, used: RunUsage) -> None:
+        self.usage.incr(used)
+        self._owner.add_child(used)
 
 
 # ---------------------------------------------------------------------------
