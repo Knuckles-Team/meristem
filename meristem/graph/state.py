@@ -357,6 +357,10 @@ class HarnessConfig:
     recent_window_fraction: float | None = None
     action_space: Mapping[str, Any] | None = None
     held_output: HeldOutputConfig | None = None
+    #: What one answer of a tool, and all of them together, may take in the context of the
+    #: model, in characters. The rest is kept for the run (MERISTEM-RUN-R033).
+    tool_answer_chars: int = 24_000
+    tool_history_chars: int = 400_000
 
 
 @dataclass(frozen=True, slots=True)

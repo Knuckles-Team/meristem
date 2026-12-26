@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - A run notices the same refused call. After the third equal refusal of a tool the model gets a hint. After the sixth one the run ends as stopped, and its error says `the same call of <tool> was refused again and again`.
+- An answer of a tool that is too large for the model is kept for the run. The model gets its size, its shape and a first page, and reads on with the new tool `read_answer`, by place, position or words. When all answers together grow too large, the oldest are set aside and stay readable. The host sets both bounds with `tool_answer_chars` and `tool_history_chars`.
 
 ## [6.1.4] - 2026-12-22
 

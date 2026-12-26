@@ -35,6 +35,7 @@ from meristem.harness.default_consumers import TOOL_ACTION_GUARD, bind_default_c
 from meristem.harness.engine_step import with_assistant_profile
 from meristem.harness.held_item import held_output_block
 from meristem.harness.knowledge_tools import bind_knowledge_tools
+from meristem.harness.large_answers import LargeAnswers
 from meristem.harness.plan_runtime import PlanScaffold
 from meristem.harness.program_reuse import report_reuse, reuse_program
 from meristem.harness.refused_calls import RefusedCalls
@@ -137,6 +138,9 @@ def build_agent(
         []
         if plan.execution_constraint == "text-only"
         else [
+            LargeAnswers(
+                plan.harness.tool_answer_chars, plan.harness.tool_history_chars
+            ),
             # Before the scaffold, which takes earlier refusals out of the history.
             RefusedCalls(),
             PlanScaffold(

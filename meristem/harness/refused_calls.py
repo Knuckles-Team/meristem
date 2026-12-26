@@ -34,6 +34,7 @@ __all__ = [
     "RefusalTransitionRefused",
     "RefusedAgain",
     "RefusedCalls",
+    "refusal_of",
     "transition_refusal",
 ]
 
@@ -145,7 +146,7 @@ def _refused_answer(content: Any) -> Any:
     return {key: value for key, value in error.items() if key != "request_id"}
 
 
-def _refusal(part: ToolReturnPart | RetryPromptPart) -> str | None:
+def refusal_of(part: ToolReturnPart | RetryPromptPart) -> str | None:
     """The refusal in ``part`` in a form that can be compared; ``None`` for a success."""
     if isinstance(part, RetryPromptPart):
         told: Any = part.content
@@ -194,7 +195,7 @@ class RefusedCalls(AbstractCapability[Any]):
         if tool is None or part.tool_call_id in self._seen:
             return
         self._seen.add(part.tool_call_id)
-        refusal = _refusal(part)
+        refusal = refusal_of(part)
         if refusal is None:
             self._succeeded(tool)
             return

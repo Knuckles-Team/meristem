@@ -216,3 +216,8 @@
   - Outcome: No parameter of a tool must be left for the model to guess.
   - Refusal triggers: none.
   - Accept: `pytest tests/harness/test_tool_contracts.py tests/test_plan_tool_contract.py -q`.
+- [x] T103 [US1] MERISTEM-RUN-R033 Keep an answer that is too large and read it in pages.
+  - Files: new: `meristem/harness/large_answers.py`, `tests/harness/test_large_answers.py`; edits: `meristem/graph/executor.py`, `meristem/graph/state.py`.
+  - Outcome: The model must get a bounded page and a way to the rest.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/harness/test_large_answers.py -q`.

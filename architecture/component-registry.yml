@@ -48,6 +48,7 @@
         "meristem/harness/critique.py",
         "meristem/harness/edit_engine.py",
         "meristem/harness/knowledge_tools.py",
+        "meristem/harness/large_answers.py",
         "meristem/harness/plan.py",
         "meristem/harness/plan_runtime.py",
         "meristem/harness/quality_gates.py",
