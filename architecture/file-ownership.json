@@ -282,6 +282,11 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/harness/program_notes.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/harness/program_tool.py",
       "disposition": "keep",
       "owner": "meristem"

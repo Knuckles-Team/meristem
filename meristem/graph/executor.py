@@ -42,12 +42,14 @@ from meristem.harness.large_answers import LargeAnswers
 from meristem.harness.opening import OPENING_WAYS, keep_run, missing_ports, open_run
 from meristem.harness.plan_runtime import PlanScaffold
 from meristem.harness.program_calls import InsideCount, OpenPrograms
+from meristem.harness.program_notes import ProgramNotes
 from meristem.harness.program_reuse import REUSE, report_reuse, reuse_program
 from meristem.harness.program_tool import Show, program_tool
 from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.repeated_calls import RepeatedCalls
 from meristem.harness.run_lifecycle import RunLifecycle
 from meristem.harness.study_intake import STUDY_SOURCE_KINDS, admit_study_sources
+from meristem.host_ports import CallParked
 from meristem.runtime.program_pool import workers_of
 
 from .agent_steps import step_way
@@ -138,6 +140,7 @@ def build_agent(
     clock: RunClock | None = None,
     show_call: Show | None = None,
     inside: InsideCount | None = None,
+    notes: ProgramNotes | None = None,
 ) -> Agent[GraphDeps, Any]:
     """One pydantic-ai agent bound to the plan's model, instructions and tools."""
     ports = ports if ports is not None else host_ports.HostPorts()
@@ -227,9 +230,10 @@ def build_agent(
             programs,
             InsideCount() if inside is None else inside,
             show=show_call,
-            reads_only=ports.reads_only,
+            call_effect=ports.call_effect,
             more_changes=ports.more_changes,
             waits=nullcontext if clock is None else clock.waiting,
+            notes=notes,
         )
     output_type: Any = dict[str, Any] if plan.harness.response_format == "json" else str
     return Agent(
@@ -370,6 +374,7 @@ async def iterate_run(
     state = GraphState(run_id=request.run_id, query=request.task, mode=request.mode)
     lifecycle: RunLifecycle | None = None
     restore_search_state = None
+    checkpoint: RunCheckpoint | None = None
     try:
         if shared_execution is not None and plan is None:
             raise ValueError("shared execution requires an explicit received plan")
@@ -585,6 +590,16 @@ async def iterate_run(
                     reads=state.inside.reads, changes=state.inside.changes
                 )
                 state.inside = shared_budget.inside
+            if checkpoint is not None:
+                assert shared_budget is not None
+                counted = shared_budget
+
+                def count_use() -> None:
+                    state.usage.clear()
+                    state.add_usage(counted.usage)
+
+                checkpoint.count_use = count_use
+                checkpoint.cut_off_calls = request.ports.cut_off_calls
             if has_initial_usage:
                 assert shared_budget is not None
                 elapsed = (
@@ -738,7 +753,9 @@ async def iterate_run(
                                     run_plan,
                                     state.ways,
                                     restored=checkpoint is not None
-                                    and bool(checkpoint.history),
+                                    and bool(
+                                        checkpoint.history or checkpoint.notes.steps
+                                    ),
                                 )
                                 state.opening_text = opening.text
                                 opened = opening.applied(run_plan)
@@ -757,6 +774,7 @@ async def iterate_run(
                                 active_input=active_input,
                                 clock=clock,
                                 inside=state.inside,
+                                notes=checkpoint.notes if checkpoint else None,
                                 show_call=CallsInside(
                                     event_publisher, child_records, state, clock
                                 ),
@@ -807,9 +825,15 @@ async def iterate_run(
                                     await checkpoint.save(
                                         "step_inflight", task_id=marker
                                     )
+                                cut_off = (
+                                    checkpoint is not None
+                                    and marker in checkpoint.notes.steps
+                                )
                                 if index == 0 and state.opening_text:
                                     prompt = f"{state.opening_text}\n\n{prompt}"
-                                model_input: str | list[str | BinaryContent] = prompt
+                                model_input: str | list[str | BinaryContent] | None = (
+                                    prompt
+                                )
                                 if index == 0 and attachments:
                                     model_input = [prompt, *attachments]
                                 await lifecycle.before_step(state)
@@ -832,6 +856,17 @@ async def iterate_run(
                                             *attachments,
                                         ]
                                     )
+
+                                if cut_off:
+                                    # The programs do not run again: the model goes
+                                    # on from the calls that they made.
+                                    assert checkpoint is not None
+                                    history = await checkpoint.notes.go_on(
+                                        marker,
+                                        state.run_id,
+                                        request.ports.cut_off_calls,
+                                    )
+                                    model_input = None
 
                                 async def after_result(result: Any) -> None:
                                     nonlocal history
@@ -897,6 +932,22 @@ async def iterate_run(
                                     )
                                 if state.status.stop_reason is not None:
                                     break
+    except CallParked as parked:
+        if checkpoint is None:
+            state.status = transition(state.status, RunEvent.FAIL)
+            state.error = f"CallParked: nothing keeps this run ({parked.reference})"
+            await lifecycle.on_end(state)
+            yield emit(state, "error", error=state.error, result=_result(state))
+            return
+        # The run is not over: the host takes it up again from its checkpoint.
+        yield emit(
+            state,
+            "run_parked",
+            status=state.status.value,
+            reference=parked.reference,
+            result=_result(state),
+        )
+        return
     except UsageLimitExceeded as exc:
         if state.status is RunStatus.RUNNING:
             state.status = transition(state.status, RunEvent.STOP_BUDGET)

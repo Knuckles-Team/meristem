@@ -87,6 +87,7 @@ _BY_KIND: Mapping[str, tuple[str, ...]] = MappingProxyType(
             "WORKER_MODEL_NOT_ALLOWED",
         ),
         "approval": (
+            "CALL_PARKED",
             "HELD_ITEM_CONFIRM_FAILED",
             "HELD_ITEM_CONFIRM_UNAVAILABLE",
             "PROCESS_TERMINATE_CONFIRM_UNAVAILABLE",
@@ -113,7 +114,7 @@ _BY_KIND: Mapping[str, tuple[str, ...]] = MappingProxyType(
             "WIDTH_ABOVE_HOST_CEILING",
             "WIDTH_WIDENING_REFUSED",
         ),
-        "unknown_end": ("OUTCOME_UNKNOWN",),
+        "unknown_end": ("CHECKPOINT_UNAVAILABLE", "OUTCOME_UNKNOWN"),
         "request": (
             "ALTERNATIVE_NOT_ALLOWED",
             "ALTERNATIVE_NOT_DECLARED",

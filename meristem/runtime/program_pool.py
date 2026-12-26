@@ -36,16 +36,39 @@ class ProgramToolUnavailable(RuntimeError):
         super().__init__(f"{self.code}: {why}")
 
 
+#: Who takes the collector of printed text of the program that begins now, or ``None``.
+type Printing = Callable[[], Callable[[Any], None] | None]
+
+
+class _HeardSession:
+    """A session that shows the collector of printed text while a program runs."""
+
+    def __init__(self, session: Any, printing: Printing) -> None:
+        self._session, self._printing = session, printing
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._session, name)
+
+    def feed_start(self, *args: Any, print_callback: Any, **more: Any) -> Any:
+        """Begin a program."""
+        if (hears := self._printing()) is not None:
+            hears(print_callback)
+        return self._session.feed_start(*args, print_callback=print_callback, **more)
+
+
 class ClosedSession:
     """One worker for one session: it goes in no program before it is sealed."""
 
-    def __init__(self, session: Any, source: str, waits: Waits) -> None:
+    def __init__(
+        self, session: Any, source: str, waits: Waits, printing: Printing
+    ) -> None:
         self._session, self._source, self._waits = session, source, waits
+        self._printing = printing
 
     async def __aenter__(self) -> Any:
         # Until it has a worker, the program waits as a run waits for a place.
         with self._waits():
-            return await self._closed()
+            return _HeardSession(await self._closed(), self._printing)
 
     async def _closed(self) -> Any:
         try:
@@ -143,7 +166,9 @@ class RunWorkers:
         source: str,
         types: str,
         waits: Waits = nullcontext,
+        printing: Printing = lambda: None,
     ) -> None:
+        self._printing = printing
         self._workers, self._waits = workers, waits
         self._source, self._types = source, types
 
@@ -158,7 +183,9 @@ class RunWorkers:
     def checkout(self, **settings: Any) -> ClosedSession:
         if (types := settings.get("type_check_stubs")) is not None:
             settings["type_check_stubs"] = f"{types}\n{self._types}"
-        return ClosedSession(self._pool.checkout(**settings), self._source, self._waits)
+        return ClosedSession(
+            self._pool.checkout(**settings), self._source, self._waits, self._printing
+        )
 
 
 def workers_of(ports: Any) -> ProgramWorkers:

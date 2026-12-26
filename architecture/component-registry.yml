@@ -61,6 +61,7 @@
         "meristem/harness/plan_runtime.py",
         "meristem/harness/program_bounds.py",
         "meristem/harness/program_calls.py",
+        "meristem/harness/program_notes.py",
         "meristem/harness/program_helpers.py",
         "meristem/harness/program_tool.py",
         "meristem/harness/quality_gates.py",

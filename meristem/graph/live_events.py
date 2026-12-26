@@ -270,7 +270,7 @@ def whole(result: Any) -> Any:
 
 async def run_step(
     agent: Any,
-    prompt: str | list[Any],
+    prompt: str | list[Any] | None,
     *,
     publisher: DurableRunEventPublisher | None,
     step: int,

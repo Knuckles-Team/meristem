@@ -6,7 +6,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager, suppress
-from typing import Any
+from typing import Any, Literal
 
 import program_support
 import pytest
@@ -436,14 +436,34 @@ async def test_a_tree_of_runs_has_one_count() -> None:
 async def test_only_what_reads_for_certain_is_no_change() -> None:
     sent: list[int] = []
 
-    def only_reads(tool: str, args: Any) -> bool | None:
-        return True if args["number"] < 3 else None
+    def effect(tool: str, args: Any) -> Literal["read"] | None:
+        return "read" if args["number"] < 3 else None
 
     talk = _Talk("for n in range(9):\n    await put(number=n)")
-    ports = HostPorts(reads_only=only_reads)
+    ports = HostPorts(call_effect=effect)
     await talk.work([_numbered(sent)], ProgramBounds(changes=2), ports)
     # What the host does not know counts as a change.
     assert sent == [0, 1, 2, 3, 4]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R037.4")
+async def test_a_call_with_its_own_question_is_not_covered_by_more() -> None:
+    sent: list[int] = []
+    asked: list[int] = []
+
+    async def more(_program: str, _tool: str, so_far: int) -> int:
+        asked.append(so_far)
+        return so_far
+
+    talk = _Talk("for n in range(5):\n    await put(number=n)")
+    ports = HostPorts(
+        call_effect=lambda _tool, args: "single" if args["number"] < 4 else "change",
+        more_changes=more,
+    )
+    result = await talk.work([_numbered(sent)], ProgramBounds(changes=1), ports)
+    # Each one is asked about in the call itself, so the bound does not count it.
+    assert (sent, asked) == ([0, 1, 2, 3, 4], [])
+    assert result.program_calls["program_changes"] == 5
 
 
 @pytest.mark.spec("MERISTEM-RUN-R037.4")

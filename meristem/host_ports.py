@@ -789,6 +789,50 @@ class PartRefused(RuntimeError):
         super().__init__(reason)
 
 
+class CallParked(RuntimeError):
+    """A call inside of a program waited for a person longer than the host lets it.
+
+    A tool of the host raises it. The run ends its work with ``run_parked`` and without an
+    end of its own; ``reference`` names the open question. The host starts the same run
+    again from its checkpoint when the question is answered (MERISTEM-RUN-R037.3).
+    """
+
+    code = "CALL_PARKED"
+
+    def __init__(self, reference: str) -> None:
+        self.reference = reference
+        super().__init__(reference)
+
+
+@dataclass(frozen=True, slots=True)
+class CutOffCall:
+    """A call of a program that was cut off before the end of the call was noted."""
+
+    run_id: str
+    #: The call of the program and the number in it; with the run it names one effect.
+    call_id: str
+    tool: str
+    arguments: Mapping[str, Any]
+    #: The call waited for a person when the run stopped, so it was not sent.
+    waited: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class CutOffEnd:
+    """What became of such a call, by the records of the host."""
+
+    state: Literal["done", "failed", "refused", "unclear", "unsent", "waits"]
+    result: Any = None
+    #: The open question of a call that still waits.
+    reference: str = ""
+
+
+class CutOffCalls(Protocol):
+    """Says what became of a call, and sends one that waited once after the yes."""
+
+    async def __call__(self, call: CutOffCall) -> CutOffEnd: ...
+
+
 class RunAlternatives(Protocol):
     """What the host declares for its runs, and where it counts what they went without."""
 
@@ -902,10 +946,16 @@ class HostPorts:
     step_gate: StepGate | None = None
     #: The pool of closed workers for programs; it lives as long as the host.
     program_workers: Any = None
-    #: Whether a call only reads, by its tool and arguments; ``None`` for not known.
-    reads_only: Callable[[str, Mapping[str, Any]], bool | None] | None = None
+    #: What a call does, by its tool and arguments: it reads, it changes something, or it
+    #: is one that the host asks a person about each time. ``None`` is not known.
+    call_effect: (
+        Callable[[str, Mapping[str, Any]], Literal["read", "change", "single"] | None]
+        | None
+    ) = None
     #: Asks when a program is at its bound of changes: program, tool, sent so far.
     more_changes: Callable[[str, str, int], Awaitable[int]] | None = None
+    #: Asked for each call without a noted end when a run goes on after a restart.
+    cut_off_calls: CutOffCalls | None = None
     models: ModelProvider | None = None
     #: The host's block around each tool; a run started in it names the tool as its outer.
     tool_scope: Callable[[Any], contextlib.AbstractContextManager[Any]] | None = None

@@ -203,10 +203,13 @@ field = "run_memory"
 field = "program_workers"
 
 [[added]]
-field = "reads_only"
+field = "call_effect"
 
 [[added]]
 field = "more_changes"
 
 [[added]]
 field = "alternatives"
+
+[[added]]
+field = "cut_off_calls"

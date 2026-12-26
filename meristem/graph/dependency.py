@@ -21,6 +21,7 @@ from meristem.host_ports import (
     AgentStep,
     AgentStepRunner,
     ApprovalWaiter,
+    CallParked,
     DecisionPort,
     DurableRunEventPublisher,
     PlanConfirmer,
@@ -1559,9 +1560,16 @@ async def _execute_dependency_plan(
         tools_limit = UsageLimits(
             request_limit=None, tool_calls_limit=budget.limits.tool_calls_limit
         )
+        talk = None
+        if checkpoint is not None and task.task_id in checkpoint.notes.steps:
+            # The programs do not run again: the step goes on from their calls.
+            talk = await checkpoint.notes.go_on(
+                task.task_id, state.run_id, checkpoint.cut_off_calls
+            )
         return await run_step(
             agent,
-            model_input,
+            model_input if talk is None else None,
+            message_history=talk,
             publisher=event_publisher,
             child_records=child_records,
             step=task_step,
@@ -1915,6 +1923,10 @@ async def _execute_dependency_plan(
                         status="cancelled",
                         **tool_event_fields(record),
                     )
+                except CallParked as parked:
+                    # The step is not over: a later start goes on with its calls.
+                    failures.append(parked)
+                    event("task_parked", key, status="running")
                 except Exception as exc:  # noqa: BLE001 - parent owns failure policy
                     failures.append(exc)
                     task_state[key] = transition_task(task_state[key], TaskEvent.FAIL)

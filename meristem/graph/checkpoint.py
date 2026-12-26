@@ -8,6 +8,7 @@ made visible to the run event stream.
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -18,12 +19,13 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_ai import BinaryContent
-from pydantic_ai.messages import ModelMessagesTypeAdapter
+from pydantic_ai.messages import ModelMessagesTypeAdapter, ModelResponse
 from pydantic_ai.usage import RunUsage
 
 from meristem.core.alternatives import AlternativeNotAllowed, declaration
 from meristem.harness.program_calls import InsideCount
-from meristem.host_ports import RunCheckpointPort
+from meristem.harness.program_notes import ProgramNotes, StepNotes
+from meristem.host_ports import CutOffCalls, RunCheckpointPort
 
 from .agent_steps import pin_fields
 from .media import descriptor as media_descriptor
@@ -72,6 +74,11 @@ class _Snapshot(BaseModel):
     #: The declared alternatives that the run started with, and what it went without.
     alternatives: list[dict[str, Any]] = Field(default_factory=list)
     went_without: list[dict[str, Any]] = Field(default_factory=list)
+    #: The calls of programs that did not end yet, by step, and the changes before them.
+    programs: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    earlier_changes: list[dict[str, Any]] = Field(default_factory=list)
+    #: A call waits for a person, so the run ended its work by itself.
+    parked: bool = False
 
 
 def _canonical(value: Any) -> str:
@@ -263,6 +270,12 @@ class RunCheckpoint:
         self.step_ends: dict[str, dict[str, Any]] = {}
         #: Agent steps that were at work when the run stopped; the host still has them.
         self.resumed_agents: frozenset[str] = frozenset()
+        #: What the programs of the run called; saved around each change.
+        self.notes = ProgramNotes(self.save_inside)
+        #: Brings the use of the run up to date before a save inside of a step.
+        self.count_use: Callable[[], None] = lambda: None
+        self._saving = asyncio.Lock()
+        self.cut_off_calls: CutOffCalls | None = None
         self.elapsed = 0.0
         self.spent = Spent()
         #: Says how long the run only waited; the executor sets it at the start.
@@ -369,6 +382,7 @@ class RunCheckpoint:
             key: _messages(value) for key, value in saved.task_messages.items()
         }
         self.resumed_agents = resumed
+        await self._restore_notes(saved)
         self.task_states = {
             key: state for key, state in saved.task_states.items() if key not in resumed
         }
@@ -401,11 +415,39 @@ class RunCheckpoint:
         ways.declared = kept
         ways.withdrawn = lambda: {*withdrawn(), *(kept.keys() - still)}
 
+    async def _restore_notes(self, saved: _Snapshot) -> None:
+        """Take up the programs that were cut off, with the talk before each of them."""
+        try:
+            self.notes.earlier = ProgramNotes.calls_of(saved.earlier_changes)
+            self.notes.unchecked = bool(self.notes.earlier)
+            for step, stored in saved.programs.items():
+                talk = _messages(
+                    await _restore_media(stored["messages"], self.media_resolver)
+                )
+                if not talk or not isinstance(talk[-1], ModelResponse):
+                    raise ValueError("no program to go on from")
+                self.notes.steps[step] = StepNotes(
+                    talk,
+                    ProgramNotes.calls_of(stored["calls"]),
+                    printed=dict(stored["printed"]),
+                    ended=dict(stored["ended"]),
+                )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise CheckpointUnavailable("checkpoint program notes are invalid") from exc
+
+    async def save_inside(self) -> None:
+        """Save around a change of a program, while its step is at work."""
+        self.count_use()
+        await self.save("step_inflight")
+
     def _active_agents(self, saved: _Snapshot) -> frozenset[str] | None:
-        """The agent steps at work in ``saved``, or ``None`` when another effect is uncertain.
+        """The steps at work in ``saved``, or ``None`` when an effect is uncertain.
 
         The host knows the child of an agent step by its run and task, so to ask again
-        starts nothing twice. No other step has that promise.
+        starts nothing twice. A step whose program was cut off goes on from the notes of
+        its calls. Beside a call that waits for a person, a step of the model without a
+        note begins anew: each change is saved before it is sent, so it sent none. No
+        other step has such a promise.
         """
         active = frozenset(
             key
@@ -420,7 +462,13 @@ class RunCheckpoint:
             for task in (graph.tasks if graph is not None else ())
             if task.agent is not None
         }
-        return active if active <= agents else None
+        works = {
+            task.task_id
+            for task in (graph.tasks if graph is not None else ())
+            if task.call is None and task.approval is None and task.decision is None
+        }
+        safe = agents | saved.programs.keys() | (works if saved.parked else set())
+        return active if active <= safe else None
 
     def _validate_shape(self, saved: _Snapshot) -> None:
         graph = self.plan.dependency_plan
@@ -428,8 +476,13 @@ class RunCheckpoint:
             max_steps = min(len(self.plan.steps), max(self.plan.stop.max_steps, 0))
             # A serial checkpoint carries only completed step markers.
             step_markers = {f"step:{index}" for index in range(saved.next_step)}
-            if set(saved.task_states) - step_markers or any(
-                state is not TaskStatus.DONE for state in saved.task_states.values()
+            if set(saved.programs) - {f"step:{saved.next_step}"}:
+                raise CheckpointUnavailable("checkpoint program step is invalid")
+            done = {
+                k: v for k, v in saved.task_states.items() if k not in saved.programs
+            }
+            if set(done) - step_markers or any(
+                state is not TaskStatus.DONE for state in done.values()
             ):
                 raise CheckpointUnavailable("checkpoint step state is invalid")
             if saved.dependency_outputs or saved.task_messages:
@@ -450,7 +503,7 @@ class RunCheckpoint:
                 raise CheckpointUnavailable("checkpoint message history is missing")
             return
         nodes = {task.task_id: task for task in graph.tasks}
-        if set(saved.task_states) - nodes.keys():
+        if (set(saved.task_states) | set(saved.programs)) - nodes.keys():
             raise CheckpointUnavailable("checkpoint dependency task set is invalid")
         completed = {
             key for key, state in saved.task_states.items() if state is TaskStatus.DONE
@@ -558,6 +611,17 @@ class RunCheckpoint:
         history: list[Any] | None = None,
     ) -> None:
         """Publish one canonical before-effect or completed-step snapshot."""
+        # Programs of steps side by side save too; the later content is the later save.
+        async with self._saving:
+            await self._save(phase, task_id, output, history)
+
+    async def _save(
+        self,
+        phase: Literal["completed", "step_inflight"],
+        task_id: str | None,
+        output: Any,
+        history: list[Any] | None,
+    ) -> None:
         if task_id is not None and phase == "step_inflight":
             self.mark_inflight(task_id)
         elif task_id is not None and phase == "completed":
@@ -593,6 +657,11 @@ class RunCheckpoint:
             serial_next if self.plan.dependency_plan is None else self.state.step
         )
         spent = self.spent if self.clock is None else self.clock.spent()
+        noted = self.notes.fields(
+            lambda talk: _strip_media(
+                ModelMessagesTypeAdapter.dump_python(list(talk), mode="json")
+            )
+        )
         snapshot = _Snapshot(
             run_id=self.state.run_id,
             admission_identity=self.admission_identity,
@@ -621,6 +690,13 @@ class RunCheckpoint:
             step_ends=self.step_ends,
             alternatives=[one.fields() for one in self.state.ways.declared.values()],
             went_without=self.state.ways.went_without,
+            programs={
+                step: one
+                for step, one in noted["steps"].items()
+                if self.task_states.get(step) is TaskStatus.ACTIVE
+            },
+            earlier_changes=noted["earlier"],
+            parked=self.notes.parked,
         )
         content = _canonical(snapshot.model_dump(mode="json"))
         if len(content.encode("utf-8")) > MAX_CHECKPOINT_BYTES:

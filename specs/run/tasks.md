@@ -278,7 +278,7 @@
   - Files: `meristem/harness/program_tool.py`, new: `tests/harness/test_program_tool.py`.
   - Refusal triggers: n/a: those of the called tool.
   - Accept: `pytest tests/harness/test_program_tool.py -q`.
-- [ ] T115 [US1] MERISTEM-RUN-R037.3 A program that was cut off is not run again.
+- [x] T115 [US1] MERISTEM-RUN-R037.3 A program that was cut off is not run again.
   - Files: `meristem/graph/checkpoint.py`, new: `tests/harness/test_program_resume.py`.
   - Refusal triggers: CHECKPOINT_UNAVAILABLE.
   - Accept: `pytest tests/harness/test_program_resume.py -q`.
