@@ -714,6 +714,64 @@ RunHistoryProvider = Callable[[Any], Awaitable[str | None]]
 
 
 @dataclass(frozen=True, slots=True)
+class EcosystemBrief:
+    """What the host tells every run about the systems around it.
+
+    ``text`` holds the host's own words only: it stands with the instructions. ``record``
+    says which brief it was, for the event of the run.
+    """
+
+    text: str
+    record: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class EcosystemLook:
+    """What the host looked up for one request before the first model request.
+
+    ``text`` is data of others and never stands with the instructions. ``toolsets`` are
+    the tools that fit, each with its own schema. ``record`` holds ids and titles only.
+    """
+
+    text: str
+    record: Mapping[str, Any] = field(default_factory=dict)
+    toolsets: tuple[Any, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class Recollection:
+    """What is remembered for one request; ``record`` holds ids and titles only."""
+
+    text: str
+    record: Mapping[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class RunEnding:
+    """How a run ended, for what may be remembered of it."""
+
+    status: str
+    output: str
+    #: The tool steps of the run by name, digest, outcome and time; never an answer.
+    tools: tuple[Mapping[str, Any], ...] = ()
+
+
+#: Each gets the run request. ``None`` says that this run has none, and that is no fault.
+EcosystemBriefProvider = Callable[[Any], Awaitable[EcosystemBrief | None]]
+EcosystemLookProvider = Callable[[Any], Awaitable[EcosystemLook | None]]
+
+
+class RunMemory(Protocol):
+    """The memory of the person; the host asks the rights at each call and stores it."""
+
+    async def recall(self, request: Any) -> Recollection | None: ...
+
+    async def keep(self, request: Any, ending: RunEnding) -> Mapping[str, Any]:
+        """Remember what may be remembered; answers with ids and titles only."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
 class CompletedChildBinding:
     """Host-authorized identity of a completed child's selected history."""
 
@@ -804,6 +862,9 @@ class HostPorts:
     probe: HarnessProbeProvider | None = None
     scaffold_publication: OptionalScaffoldPublicationFactory | None = None
     run_history: RunHistoryProvider | None = None
+    ecosystem_brief: EcosystemBriefProvider | None = None
+    ecosystem_look: EcosystemLookProvider | None = None
+    run_memory: RunMemory | None = None
     run_checkpoints: RunCheckpointProvider | None = None
     checkpoint_store: RunCheckpointStore | None = None
     engine_decision: EngineDecisionPort | None = None

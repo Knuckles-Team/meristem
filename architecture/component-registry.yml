@@ -83,7 +83,7 @@
         "meristem/harness/fanout.py",
         "meristem/harness/harness_config.py",
         "meristem/harness/instructions.py",
-        "meristem/harness/memory_routes.py",
+        "meristem/harness/opening.py",
         "meristem/harness/program_reuse.py",
         "meristem/harness/run_outcomes.py",
         "meristem/harness/runtime_quota.py",

@@ -54,6 +54,10 @@ The run loop enters through `execute_graph` at `meristem/graph/runner.py:96`. Th
 
 The loop is one tick: propose, probe, compose, persist, reflect. The module holds no store and no ranking. It queries the library (MEDULLA-ORCH-VOCAB-R802.3), enters the probes through `execute_graph`, delegates the composition to the engine (MEDULLA-DECISION-ENGINE-R803) and writes through the generated-client envelopes. Arbora drives the tick through the `HarnessCycleProvider` port. Without a registered provider the port fails closed, as every other port does.
 
+### Opening of a run
+
+`meristem/harness/opening.py` holds the fixed steps before the first model request and after the last one. `iterate_run` calls `open_run` once before it builds the agent, and `keep_run` once before the terminal event. The host fills `ecosystem_brief`, `ecosystem_look` and `run_memory` of `HostPorts`. Only the brief joins the instructions. The rest is marked content in the first turn, so the stable part of the request stays in front.
+
 ### Interfaces and data model
 
 `HarnessCandidate` (`harness_cycle.py:62`) and `CycleOutcome` (`harness_cycle.py:80`) are frozen dataclasses that carry references, not content. The probe runs under an identical task, seed, model and budget, and the conditions digest (`conditions_digest`, `harness_cycle.py:162`) binds them. The compose call is one served `Decide` under the `HARNESS_CONTRAST` question kind. The persist step writes three graph facts: the adopted component version (MEDULLA-ORCH-VOCAB-R801.2), the contrast and the lesson (MEDULLA-ORCH-VOCAB-R802.1). The in-run harness switch reuses `apply_edits` at `meristem/harness/edit_engine.py:457`.

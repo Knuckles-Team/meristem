@@ -73,13 +73,10 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
 - [ ] T066 [US1] MERISTEM-HARNESS-CYCLE-R033.1 Accept the no-model-call rank result.
 - [ ] T067 [US1] MERISTEM-HARNESS-CYCLE-R034.1 Serialize search state across continuation.
 - [ ] T068 [US1] MERISTEM-HARNESS-CYCLE-R034.2 Restore all four fields before a compacted summary.
-- [ ] T069 [US1] MERISTEM-HARNESS-CYCLE-R035.1 Capture notes after a successful run.
 - [ ] T070 [US1] MERISTEM-HARNESS-CYCLE-R036.1 Render received context facts as prose.
 - [ ] T071 [US1] MERISTEM-HARNESS-CYCLE-R036.2 Serve compiled context with exact byte count.
 - [ ] T072 [US1] MERISTEM-HARNESS-CYCLE-R037.1 Read source text through ReadSpan.
-- [ ] T073 [US1] MERISTEM-HARNESS-CYCLE-R038.1 Recall and seal session episodes.
 - [ ] T074 [US1] MERISTEM-HARNESS-CYCLE-R039.1 Record branch outcomes and apply received breadth.
-- [ ] T075 [US1] MERISTEM-HARNESS-CYCLE-R040.1 Use memory only through the memory routes.
 - [ ] T076 [US1] MERISTEM-HARNESS-CYCLE-R041.1 Scaffold a skill directory per candidate row.
 - [ ] T077 [US1] MERISTEM-HARNESS-CYCLE-R041.2 Record experiences as typed run outcomes.
 - [ ] T078 [US1] MERISTEM-HARNESS-CYCLE-R042.1 Run evolution stages on the allocated model.
@@ -217,3 +214,28 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
   - Outcome: The test must start three scripts that write the same file, one that fails, one that passes its time limit, and run on a host without the copy.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `pytest tests/test_prepared_sandbox.py::test_no_script_sees_another -q`.
+- [ ] T180 [US1] MERISTEM-HARNESS-CYCLE-R107 Ask the three ports and keep the ending.
+  - Files: new: `meristem/harness/opening.py`, new: `tests/harness/test_opening.py`, `meristem/host_ports.py`, `meristem/graph/executor.py`, `meristem/graph/state.py`, `meristem/graph/dependency.py`; removed: `meristem/harness/memory_routes.py`.
+  - Outcome: The first request must hold the brief, the memory and the findings.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/harness/test_opening.py -q`.
+- [ ] T181 [US1] MERISTEM-HARNESS-CYCLE-R107.1 Keep found and remembered text inside its mark.
+  - Files: `meristem/harness/opening.py`, `tests/harness/test_opening.py`.
+  - Outcome: Text with the closing mark must stay inside its block.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/harness/test_opening.py::test_found_text_is_data_that_can_not_end_its_mark -q`.
+- [ ] T182 [US1] MERISTEM-HARNESS-CYCLE-R107.2 Name a port that brings nothing and go on.
+  - Files: `meristem/harness/opening.py`, `tests/harness/test_opening.py`.
+  - Outcome: The run must end as usual and name each port with its reason.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/harness/test_opening.py::test_a_port_that_brings_nothing_is_named_and_the_run_goes_on -q`.
+- [ ] T183 [US1] MERISTEM-HARNESS-CYCLE-R107.3 Give a run that only writes the memory alone.
+  - Files: `meristem/harness/opening.py`, `tests/harness/test_opening.py`.
+  - Outcome: The run must get no brief, no findings and no tools.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/harness/test_opening.py::test_a_run_that_only_writes_gets_the_memory_alone -q`.
+- [ ] T184 [US1] MERISTEM-HARNESS-CYCLE-R107.4 Keep the result when the memory fails.
+  - Files: `meristem/harness/opening.py`, `tests/harness/test_opening.py`.
+  - Outcome: The result must stay as it is, and the event must name the fault.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/harness/test_opening.py::test_a_memory_that_fails_at_the_end_changes_no_result -q`.

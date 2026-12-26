@@ -37,6 +37,7 @@ from meristem.harness.engine_step import with_assistant_profile
 from meristem.harness.held_item import held_output_block
 from meristem.harness.knowledge_tools import bind_knowledge_tools
 from meristem.harness.large_answers import LargeAnswers
+from meristem.harness.opening import keep_run, missing_ports, open_run
 from meristem.harness.plan_runtime import PlanScaffold
 from meristem.harness.program_reuse import report_reuse, reuse_program
 from meristem.harness.refused_calls import RefusedCalls
@@ -571,6 +572,7 @@ async def iterate_run(
                 steps=len(run_plan.dependency_plan.tasks)
                 if run_plan.dependency_plan is not None
                 else len(run_plan.steps),
+                missing_ports=[] if restricted else missing_ports(request.ports),
             )
             for attached in admission.attached:
                 yield emit(state, "media_attached", **attached)
@@ -693,8 +695,20 @@ async def iterate_run(
                                         k: v for k, v in event.items() if k != "type"
                                     }
                                     yield emit(state, event["type"], **fields)
+                            opened = run_plan
+                            if not restricted:
+                                opening = await open_run(
+                                    request,
+                                    run_plan,
+                                    restored=checkpoint is not None
+                                    and bool(checkpoint.history),
+                                )
+                                state.opening_text = opening.text
+                                opened = opening.applied(run_plan)
+                                if len(missing_ports(request.ports)) < 3:
+                                    yield emit(state, "run_opened", **opening.record)
                             agent = build_agent(
-                                run_plan,
+                                opened,
                                 state.run_id,
                                 scaffold=state.scaffold,
                                 publisher=publisher,
@@ -744,6 +758,8 @@ async def iterate_run(
                                     await checkpoint.save(
                                         "step_inflight", task_id=marker
                                     )
+                                if index == 0 and state.opening_text:
+                                    prompt = f"{state.opening_text}\n\n{prompt}"
                                 model_input: str | list[str | BinaryContent] = prompt
                                 if index == 0 and attachments:
                                     model_input = [prompt, *attachments]
@@ -881,6 +897,8 @@ async def iterate_run(
         )
     for usage in _drain_usage(state):
         yield emit(state, "step_usage", **usage)
+    if not restricted and (kept := await keep_run(request, state)) is not None:
+        yield emit(state, "run_remembered", **kept)
     yield emit(
         state, "graph_complete", status=state.status.value, result=_result(state)
     )

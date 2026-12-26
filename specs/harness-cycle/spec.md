@@ -89,12 +89,9 @@ An operator relies on the run loop to apply the decisions the engine makes and t
 - **FR-031**: Consumer of the engine decision R146. Rows: `MERISTEM-HARNESS-CYCLE-R032`.
 - **FR-032**: Consumer of the engine decision R147. Rows: `MERISTEM-HARNESS-CYCLE-R033`.
 - **FR-033**: Consumer of the engine decision R149. Rows: `MERISTEM-HARNESS-CYCLE-R034`.
-- **FR-034**: Consumer of the engine decision R150. Rows: `MERISTEM-HARNESS-CYCLE-R035`.
 - **FR-035**: Consumer of the engine decision R152. Rows: `MERISTEM-HARNESS-CYCLE-R036`.
 - **FR-036**: Consumer of the engine decision R153. Rows: `MERISTEM-HARNESS-CYCLE-R037`.
-- **FR-037**: Consumer of the engine decision R155. Rows: `MERISTEM-HARNESS-CYCLE-R038`.
 - **FR-038**: Consumer of the engine decision R164. Rows: `MERISTEM-HARNESS-CYCLE-R039`.
-- **FR-039**: Consumer of the engine decision R651. Rows: `MERISTEM-HARNESS-CYCLE-R040`.
 - **FR-040**: Consumer of the engine decision R059. Rows: `MERISTEM-HARNESS-CYCLE-R041`.
 - **FR-041**: Consumer of the engine decision R136. Rows: `MERISTEM-HARNESS-CYCLE-R042`.
 - **FR-042**: Consumer of the engine decision R654. Rows: `MERISTEM-HARNESS-CYCLE-R043`.
@@ -138,6 +135,7 @@ An operator relies on the run loop to apply the decisions the engine makes and t
 - **FR-080**: Export meristem environment declarations. Rows: `MERISTEM-HARNESS-CYCLE-R083`.
 - **FR-081**: A comparison run submits each finding with its source and can be resumed. Rows: `MERISTEM-HARNESS-CYCLE-R023.2`.
 - **FR-082**: Name what a completed run made in its terminal event. Rows: `MERISTEM-HARNESS-CYCLE-R106`.
+- **FR-083**: Begin every run with the brief, the memory and a first look, and end it in memory. Rows: `MERISTEM-HARNESS-CYCLE-R107`.
 
 ## Success Criteria
 
@@ -174,12 +172,9 @@ An operator relies on the run loop to apply the decisions the engine makes and t
 - **SC-031**: Consumer of the engine decision R146 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R032`.
 - **SC-032**: Consumer of the engine decision R147 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R033`.
 - **SC-033**: Consumer of the engine decision R149 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R034`.
-- **SC-034**: Consumer of the engine decision R150 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R035`.
 - **SC-035**: Consumer of the engine decision R152 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R036`.
 - **SC-036**: Consumer of the engine decision R153 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R037`.
-- **SC-037**: Consumer of the engine decision R155 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R038`.
 - **SC-038**: Consumer of the engine decision R164 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R039`.
-- **SC-039**: Consumer of the engine decision R651 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R040`.
 - **SC-040**: Consumer of the engine decision R059 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R041`.
 - **SC-041**: Consumer of the engine decision R136 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R042`.
 - **SC-042**: Consumer of the engine decision R654 passes its bound test. Rows: `MERISTEM-HARNESS-CYCLE-R043`.
@@ -265,12 +260,9 @@ An operator relies on the run loop to apply the decisions the engine makes and t
 | FR-031 | `MERISTEM-HARNESS-CYCLE-R032` | [plan.md](plan.md) | T-065 |  |
 | FR-032 | `MERISTEM-HARNESS-CYCLE-R033` | [plan.md](plan.md) | T-066 |  |
 | FR-033 | `MERISTEM-HARNESS-CYCLE-R034` | [plan.md](plan.md) | T-067 |  |
-| FR-034 | `MERISTEM-HARNESS-CYCLE-R035` | [plan.md](plan.md) | T-069 |  |
 | FR-035 | `MERISTEM-HARNESS-CYCLE-R036` | [plan.md](plan.md) | T-070 |  |
 | FR-036 | `MERISTEM-HARNESS-CYCLE-R037` | [plan.md](plan.md) | T-072 |  |
-| FR-037 | `MERISTEM-HARNESS-CYCLE-R038` | [plan.md](plan.md) | T-073 |  |
 | FR-038 | `MERISTEM-HARNESS-CYCLE-R039` | [plan.md](plan.md) | T-074 |  |
-| FR-039 | `MERISTEM-HARNESS-CYCLE-R040` | [plan.md](plan.md) | T-075 |  |
 | FR-040 | `MERISTEM-HARNESS-CYCLE-R041` | [plan.md](plan.md) | T-076 |  |
 | FR-041 | `MERISTEM-HARNESS-CYCLE-R042` | [plan.md](plan.md) | T-078 |  |
 | FR-042 | `MERISTEM-HARNESS-CYCLE-R043` | [plan.md](plan.md) | T-079 |  |
@@ -313,3 +305,4 @@ An operator relies on the run loop to apply the decisions the engine makes and t
 | FR-079 | `MERISTEM-HARNESS-CYCLE-R082` | [plan.md](plan.md) | T-119 |  |
 | FR-080 | `MERISTEM-HARNESS-CYCLE-R083` | [plan.md](plan.md) | T-120 |  |
 | FR-081 | `MERISTEM-HARNESS-CYCLE-R023.2` | plan.md "Comparison run" | T-MERISTEM-HARNESS-CYCLE-R023.2 |  |
+| FR-083 | `MERISTEM-HARNESS-CYCLE-R107` | plan.md "Opening of a run" | T-MERISTEM-HARNESS-CYCLE-R107 |  |

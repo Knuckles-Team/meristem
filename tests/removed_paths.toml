@@ -189,3 +189,12 @@ field = "step_gate"
 
 [[added]]
 field = "tool_scope"
+
+[[added]]
+field = "ecosystem_brief"
+
+[[added]]
+field = "ecosystem_look"
+
+[[added]]
+field = "run_memory"

@@ -1,4 +1,4 @@
-"""Memory routes and trajectory consumers (R035.1, R038.1, R039.1, R040.1, R048.1 to R048.4)."""
+"""The trajectory consumers (R039.1, R048.1 to R048.4)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import pytest
 from support.scripted_port import ScriptedPort, answer
 
 from meristem.graph.state import GraphState, RunStatus
-from meristem.harness import memory_routes as mr
 from meristem.harness import trajectory as tj
 from meristem.harness.run_lifecycle import ConsumerRefused
 
@@ -15,80 +14,6 @@ def _state(status=RunStatus.COMPLETED) -> GraphState:
     state = GraphState(run_id="r1", query="q")
     state.status = status
     return state
-
-
-@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R035.1")
-async def test_only_applied_notes_injected_and_one_capture_per_successful_run():
-    notes = [{"note_id": "n1", "applied": True}, {"note_id": "n2", "applied": False}]
-    port = ScriptedPort(MemoryRecall=answer({"notes": notes}))
-    assert [n["note_id"] for n in await mr.recall_applied_notes(port, run_id="r1")] == [
-        "n1"
-    ]
-    state = _state()
-    got = await mr.capture_session_note(port, state, {"note_id": "n1", "text": "t"})
-    assert got is not None and got["note:run"] == "r1"
-    assert await mr.capture_session_note(port, state, {"note_id": "n1"}) is None
-    assert port.names("log") == ["RecordSessionNote"]
-    with pytest.raises(ConsumerRefused) as refused:
-        await mr.capture_session_note(port, _state(RunStatus.FAILED), {})
-    assert refused.value.code == "note_run_not_successful"
-
-
-@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R038.1")
-async def test_recall_at_start_and_seal_at_end():
-    port = ScriptedPort(
-        MemoryRecall=answer(
-            {"episodes": [{"session_id": "s", "transcript_revision": "v1"}]}
-        ),
-        MemoryRemember=answer(),
-    )
-    episodes = await mr.recall_episodes(port, run_id="r1", as_of_ms=5)
-    assert port.calls[0][2] == {"scope": "Episodes", "as_of_ms": 5}
-    episode_id = await mr.seal_episode(
-        port, run_id="r1", session_id="s", transcript_revision="v1", recalled=episodes
-    )
-    assert port.calls[1][2]["episode_spec"] == {
-        "episode_id": episode_id,
-        "session_id": "s",
-    }
-    for kwargs, code in (
-        ({"session_id": None}, "session_id_missing"),
-        ({"session_id": "s", "transcript_revision": "v2"}, "episode_revision_stale"),
-    ):
-        args = {
-            "run_id": "r1",
-            "transcript_revision": "v1",
-            "recalled": episodes,
-            **kwargs,
-        }
-        with pytest.raises(ConsumerRefused) as refused:
-            await mr.seal_episode(port, **args)
-        assert refused.value.code == code
-
-
-@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R040.1")
-async def test_plan_applied_only_after_approval_and_only_through_five_routes():
-    port = ScriptedPort(
-        Consolidate=answer(), Reinforce=answer(), DecayMemories=answer()
-    )
-    plan = [
-        {"route": "Consolidate"},
-        {"route": "Reinforce"},
-        {"route": "DecayMemories"},
-    ]
-    with pytest.raises(ConsumerRefused) as refused:
-        await mr.apply_plan(port, plan, run_id="r1", approval_ref=None)
-    assert refused.value.code == "consolidation_unapproved" and port.calls == []
-    applied = await mr.apply_plan(port, plan, run_id="r1", approval_ref="appr")
-    assert port.names() == ["Consolidate", "Reinforce", "DecayMemories"]
-    assert applied[0]["approval_ref"] == "appr"
-    with pytest.raises(ConsumerRefused) as forbidden:
-        await mr.apply_plan(
-            port, [{"route": "DeleteAll"}], run_id="r1", approval_ref="a"
-        )
-    assert forbidden.value.code == "memory_route_forbidden"
-    with pytest.raises(ConsumerRefused):
-        await mr.memory_call(port, "Loops", {}, run_id="r1")
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R039.1")

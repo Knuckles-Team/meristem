@@ -581,6 +581,8 @@ class GraphState:
     received depth for one curriculum submission (R028.1)."""
     compiled_context: str | None = None
     """The compiled fact prose the next model step receives (R036.2)."""
+    opening_text: str = ""
+    """What was remembered and looked up before the first model request (R107)."""
     media_fallbacks: int = 0
     """Images the received fallback replaced with a placeholder (R017.2)."""
     held_output: Mapping[str, Any] | None = None

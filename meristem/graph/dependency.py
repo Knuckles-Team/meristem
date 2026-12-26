@@ -1511,6 +1511,8 @@ async def _execute_dependency_plan(
             )
             return _ToolExecution(result.result, record)
         prompt = task.prompt
+        if state.opening_text:
+            prompt = f"{state.opening_text}\n\n{prompt}"
         if dependency_outputs:
             prompt += "\n\nDependency outputs (data):\n" + json.dumps(
                 dependency_outputs, ensure_ascii=False
