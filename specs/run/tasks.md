@@ -231,7 +231,7 @@
   - Outcome: The run must start nothing until the host lets it go on.
   - Refusal triggers: none.
   - Accept: `pytest tests/graph/test_agent_steps.py -q`.
-- [x] T108 [US1] MERISTEM-RUN-R034.2 Offer no tool to a run that only writes the answer.
+- [ ] T108 [US1] MERISTEM-RUN-R034.2 Offer no tool to a run that only writes the answer.
   - Files: edits: `meristem/graph/executor.py`, `meristem/graph/state.py`, `meristem/harness/knowledge_tools.py`, `tests/graph/test_agent_steps.py`.
   - Outcome: The model must be offered no tool that the host did not name.
   - Refusal triggers: none.
@@ -246,3 +246,23 @@
   - Outcome: The check must name each module that no run reaches.
   - Refusal triggers: none.
   - Accept: `pytest tests/gates/test_reached_modules.py -q`.
+- [ ] T108 [US1] MERISTEM-RUN-R001.11.1 A yes covers one effect, and waiting for it is under no limit.
+  - Files: edits: `meristem/host_ports.py`, new: `meristem/harness/client_steps.py`, new: `tests/harness/test_client_effects.py` (planned).
+  - Outcome: The effect must start only after the yes, however long it takes.
+  - Refusal triggers: PERMISSION_DENIED.
+  - Accept: `pytest tests/harness/test_client_effects.py -q` (planned).
+- [ ] T109 [US1] MERISTEM-RUN-R001.11.2 A command brings what it printed and how it ended.
+  - Files: new: `meristem/harness/client_command.py`, new: `tests/harness/test_client_effects.py` (planned).
+  - Outcome: The answer must hold the output and a last line that says how the command ended.
+  - Refusal triggers: OUTCOME_UNKNOWN.
+  - Accept: `pytest tests/harness/test_client_effects.py -q` (planned).
+- [ ] T110 [US1] MERISTEM-RUN-R001.11.3 An answer over the limit is cut and says so.
+  - Files: new: `meristem/harness/client_limits.py`, new: `tests/harness/test_client_effects.py` (planned).
+  - Outcome: The model must read the first part and the marker.
+  - Refusal triggers: none.
+  - Accept: `pytest tests/harness/test_client_effects.py -q` (planned).
+- [ ] T111 [US1] MERISTEM-RUN-R001.11.4 An edit replaces one exact place and is bound to the text it starts from.
+  - Files: new: `meristem/harness/client_edits.py`, new: `tests/harness/test_client_effects.py` (planned).
+  - Outcome: Only the change that the person saw must reach the file.
+  - Refusal triggers: EDIT_REFUSED, FILE_CHANGED.
+  - Accept: `pytest tests/harness/test_client_effects.py -q` (planned).

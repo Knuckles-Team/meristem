@@ -646,6 +646,20 @@ invocation owns its observer argument; no global observer or alternate run loop
 is introduced. Native event privacy and unsupported-plan refusals remain those
 of `iterate_run`. Arbora must preserve its native owner scope and public-content
 allowlist when composing this producer into an admitted central execution.
+
+### R001.11.1 to R001.11.4: the yes, the command, the cut and the edit
+
+The client port has two calls. `permit` waits for the yes to one effect and is under no
+limit. `call` forwards the effect and is bounded. The host keeps the yes, binds it to
+the arguments and spends it once, so the harness still holds no grant.
+
+One command is one tool step over five calls on the client. The release stands in a
+`finally` block, so a stopped run leaves no command behind.
+
+A write names the text that it starts from. The client compares that text with the file
+and refuses with `file_changed`. The harness then reads again and asks again, because
+the person said yes to another change.
+
 ### Completed child history selection contract
 
 The checkpoint provider may bind a completed child using `CompletedChildBinding`
