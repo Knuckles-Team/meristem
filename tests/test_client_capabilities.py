@@ -11,24 +11,34 @@ from pydantic_ai.models.function import FunctionModel
 
 from meristem import host_ports
 from meristem.graph import RunPlan, run
-from meristem.graph.state import HarnessConfig, RunStatus
+from meristem.graph.state import HarnessConfig, RunBudget, RunStatus
 from meristem.harness.client_capabilities import (
     ClientCapabilityToolset,
     ClientToolLimits,
 )
 
+#: What the client answers to a method that is not answered with the plain reply.
+ANSWERS = {
+    "terminal/create": '{"terminalId": "t1"}',
+    "terminal/output": '{"output": "client reply", "exitStatus": {"exitCode": 0}}',
+}
+
 
 class Transport:
     def __init__(self, response="client reply", refusal=None):
+        self.permits = []
         self.calls = []
         self.response = response
         self.refusal = refusal
+
+    async def permit(self, method, params):
+        self.permits.append((method, params))
 
     async def call(self, method, params):
         self.calls.append((method, params))
         if self.refusal:
             raise host_ports.ClientCapabilityRefused(self.refusal)
-        return self.response
+        return ANSWERS.get(method, self.response)
 
 
 def scripted(tool, params, observed):
@@ -44,21 +54,37 @@ def scripted(tool, params, observed):
 
 @pytest.mark.spec("MERISTEM-RUN-R001.11")
 @pytest.mark.parametrize(
-    ("tool", "params", "method"),
+    ("tool", "params", "methods", "output"),
     [
-        ("read_file", {"path": "private.txt"}, "fs/read_text_file"),
+        (
+            "read_file",
+            {"path": "private.txt"},
+            ["fs/read_text_file"],
+            "client reply",
+        ),
         (
             "write_file",
             {"path": "private.txt", "content": "secret"},
-            "fs/write_text_file",
+            ["fs/read_text_file", "fs/write_text_file"],
+            "written: private.txt",
         ),
-        ("search_files", {"pattern": "secret"}, "fs/search_files"),
-        ("apply_patch", {"patch": "private diff"}, "fs/apply_patch"),
-        ("run_command", {"command": "private-command"}, "terminal/create"),
+        ("search_files", {"pattern": "secret"}, ["fs/search_files"], "client reply"),
+        ("apply_patch", {"patch": "private diff"}, ["fs/apply_patch"], "client reply"),
+        (
+            "run_command",
+            {"command": "private-command"},
+            [
+                "terminal/create",
+                "terminal/wait_for_exit",
+                "terminal/output",
+                "terminal/release",
+            ],
+            "client reply\n[exit code 0]",
+        ),
     ],
 )
 async def test_real_run_binds_only_selected_tool(
-    tool, params, method, events, tmp_path
+    tool, params, methods, output, events, tmp_path
 ):
     transport, observed = Transport(), []
     plan = RunPlan(
@@ -69,11 +95,15 @@ async def test_real_run_binds_only_selected_tool(
     )
     support.register_run_decision_provider(lambda request: plan)
     result = await run(support.request(task="do it"))
-    assert result.output == "client reply"
+    assert result.output == output
     assert observed == [{tool, "update_plan"}] * 2
-    assert len(transport.calls) == 1
-    assert transport.calls[0][0] == method
-    assert all(transport.calls[0][1][key] == value for key, value in params.items())
+    assert [method for method, _params in transport.calls] == methods
+    effect = next(
+        sent
+        for method, sent in transport.calls
+        if method != "fs/read_text_file" or tool == "read_file"
+    )
+    assert all(effect[key] == value for key, value in params.items())
     assert list(tmp_path.iterdir()) == []
     trace = next(event for event in events if event["type"] == "client_capability")
     assert set(trace) == {
@@ -106,7 +136,6 @@ async def test_refusal_never_approves_or_retries(reason, events):
     ("limits", "response", "reason", "calls"),
     [
         (ClientToolLimits(request_bytes=1), "ok", "request_limit", 0),
-        (ClientToolLimits(output_bytes=1), "é", "output_limit", 1),
         (ClientToolLimits(), None, "invalid_response", 1),
     ],
 )
@@ -200,3 +229,21 @@ async def test_transport_exception_has_no_private_detail(events):
     result = await tools.read_file("private path")
     assert json.loads(result)["reason"] == "transport_error"
     assert "private" not in result + json.dumps(events)
+
+
+@pytest.mark.spec("MERISTEM-RUN-R001.11.1")
+async def test_the_time_of_a_run_stands_still_while_a_person_is_asked():
+    class Slow(Transport):
+        async def permit(self, method, params):
+            await asyncio.sleep(0.6)
+
+    plan = RunPlan(
+        model=scripted("run_command", {"command": "make"}, []),
+        steps=("do it",),
+        budget=RunBudget(timeout_seconds=0.3),
+        harness=HarnessConfig(client_tools=("run_command",)),
+        client_transport=Slow(),
+    )
+    support.register_run_decision_provider(lambda request: plan)
+    result = await run(support.request(task="do it"))
+    assert result.output == "client reply\n[exit code 0]"

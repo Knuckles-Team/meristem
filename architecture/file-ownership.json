@@ -157,6 +157,26 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/harness/client_command.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/harness/client_edits.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/harness/client_limits.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/harness/client_steps.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/harness/coding_toolset.py",
       "disposition": "keep",
       "owner": "meristem"

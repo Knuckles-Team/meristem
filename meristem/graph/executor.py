@@ -15,8 +15,9 @@ import inspect
 import json
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterable, Awaitable, Callable, Mapping
-from contextlib import aclosing
+from contextlib import aclosing, nullcontext
 from dataclasses import replace
+from functools import partial
 from typing import Any
 
 from pydantic_ai import Agent, BinaryContent, RunContext
@@ -186,6 +187,11 @@ def build_agent(
                 limits=plan.harness.client_tool_limits,
                 run_id=run_id,
                 ports=ports,
+                person_wait=(
+                    nullcontext
+                    if clock is None
+                    else partial(clock.waiting, Wait.PERSON)
+                ),
             )
         )
     if plan.harness.coding is not None:

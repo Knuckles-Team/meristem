@@ -172,6 +172,14 @@ class HostToolError(RuntimeError):
 class ClientCapabilityTransport(Protocol):
     """One host-bound client session; the host owns grants and approval state."""
 
+    async def permit(self, method: str, params: Mapping[str, Any]) -> None:
+        """Wait for the yes to exactly this effect, as long as a person needs.
+
+        The yes covers one ``call`` with equal arguments. Raise
+        ``ClientCapabilityRefused`` when there is none.
+        """
+        ...
+
     async def call(self, method: str, params: Mapping[str, Any]) -> str:
         """Dispatch once or raise ClientCapabilityRefused; never infer approval."""
         ...
@@ -187,6 +195,10 @@ class ClientCapabilityRefused(RuntimeError):
             "client_disconnected",
             "capability_not_declared",
             "authority_unavailable",
+            "not_found",
+            "not_text",
+            "file_changed",
+            "outcome_unknown",
         }
         self.reason = reason if reason in allowed else "authority_unavailable"
         super().__init__(self.reason)
