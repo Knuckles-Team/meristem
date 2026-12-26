@@ -14,7 +14,6 @@ from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph import (
     DependencyPlan,
-    RunBudget,
     RunPlan,
     RunStatus,
     RunTask,
@@ -22,6 +21,7 @@ from meristem.graph import (
     ToolStepResult,
     run,
 )
+from meristem.graph.own_settings import own_budget, own_plan
 
 
 class Checkpoint:
@@ -79,7 +79,7 @@ def _bind(checkpoint: Checkpoint, publisher: Publisher) -> None:
 
 
 def _plan(model: Any) -> RunPlan:
-    return RunPlan(
+    return own_plan(
         model=model,
         dependency_plan=DependencyPlan(
             tasks=(
@@ -97,7 +97,7 @@ def _plan(model: Any) -> RunPlan:
             max_concurrency=1,
             plan_id="r04310-dependency-events",
         ),
-        budget=RunBudget(request_limit=8, tool_calls_limit=1),
+        budget=own_budget(request_limit=8, tool_calls_limit=1),
     )
 
 
@@ -190,7 +190,7 @@ async def test_dependency_events_keep_step_keys_and_dependency_edges_distinct() 
     async def stream(messages, info):
         return ModelResponse(parts=[TextPart(str(messages[-1].parts[-1].content))])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(stream),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -235,7 +235,7 @@ async def test_dependency_failed_result_publication_effect_runs_once_and_restart
         return ToolStepResult(result="done")
 
     support.register_tool_caller(caller)
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(lambda messages, info: "unused"),
         dependency_plan=DependencyPlan(
             tasks=(RunTask("tool", call=ToolStep("host", "effect")),),
@@ -243,7 +243,7 @@ async def test_dependency_failed_result_publication_effect_runs_once_and_restart
             max_concurrency=1,
             plan_id="r04310-failed-result",
         ),
-        budget=RunBudget(request_limit=2, tool_calls_limit=1),
+        budget=own_budget(request_limit=2, tool_calls_limit=1),
     )
     request = support.request(task="tool", run_id="r04310-failed-result-run")
 
@@ -288,7 +288,7 @@ async def test_publisher_scope_closes_when_run_is_cancelled() -> None:
     task = asyncio.create_task(
         run(
             support.request(task="wait", run_id="r04310-cancel-run"),
-            plan=RunPlan(model=FunctionModel(stream_function=stream), steps=("wait",)),
+            plan=own_plan(model=FunctionModel(stream_function=stream), steps=("wait",)),
         )
     )
     await asyncio.wait_for(entered.wait(), timeout=1)
@@ -329,7 +329,7 @@ async def test_concurrent_tool_results_follow_declaration_and_checkpoint_order()
         return ToolStepResult(result=task_id)
 
     support.register_tool_caller(caller)
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(stream_function=stream),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -341,7 +341,7 @@ async def test_concurrent_tool_results_follow_declaration_and_checkpoint_order()
             max_concurrency=2,
             plan_id="r04310-concurrent-order",
         ),
-        budget=RunBudget(request_limit=4, tool_calls_limit=2),
+        budget=own_budget(request_limit=4, tool_calls_limit=2),
     )
 
     task = asyncio.create_task(
@@ -420,7 +420,7 @@ async def test_failed_tool_call_publication_suppresses_concurrent_terminals() ->
         await asyncio.Event().wait()
 
     support.register_tool_caller(caller)
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(stream_function=stream),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -432,7 +432,7 @@ async def test_failed_tool_call_publication_suppresses_concurrent_terminals() ->
             max_concurrency=2,
             plan_id="r04310-call-publication-failure",
         ),
-        budget=RunBudget(request_limit=2, tool_calls_limit=2),
+        budget=own_budget(request_limit=2, tool_calls_limit=2),
     )
 
     result_task = asyncio.create_task(

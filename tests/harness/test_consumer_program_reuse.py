@@ -11,7 +11,8 @@ from pydantic_ai.models.function import FunctionModel
 from support.scripted_port import ScriptedPort, answer
 
 from meristem.core.alternatives import Ways
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import RunPlan, create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.graph.state import ProgramReuseConfig, RunRequest
 from meristem.harness import program_reuse as pr
 from meristem.harness.run_lifecycle import ConsumerRefused
@@ -31,8 +32,8 @@ MATCH = answer(
 
 
 def _plan(model=None, **over) -> RunPlan:
-    harness = HarnessConfig(consumers=("program_reuse",), program_reuse=CONFIG)
-    return RunPlan(model=model or "m", steps=("task text",), harness=harness, **over)
+    harness = own_harness(consumers=("program_reuse",), program_reuse=CONFIG)
+    return own_plan(model=model or "m", steps=("task text",), harness=harness, **over)
 
 
 def _request(caller=None) -> RunRequest:
@@ -65,10 +66,10 @@ def test_config_and_match_parsing_refuse_invalid_input():
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R022.4")
 async def test_empty_config_refuses():
     plan = _plan()
-    bad = RunPlan(
+    bad = own_plan(
         model="m",
         steps=("q",),
-        harness=HarnessConfig(program_reuse=ProgramReuseConfig("", "g")),
+        harness=own_harness(program_reuse=ProgramReuseConfig("", "g")),
     )
     with pytest.raises(ConsumerRefused) as refused:
         await pr.reuse_program(_request(), bad, _State(), ScriptedPort())

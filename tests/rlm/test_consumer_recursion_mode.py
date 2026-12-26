@@ -12,11 +12,11 @@ from pydantic_ai.models.function import FunctionModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
 from meristem.graph.budget import SharedBudget
-from meristem.graph.state import RunBudget
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused
-from meristem.rlm import RLMConfig
 from meristem.rlm import runner as rlm_runner
+from meristem.rlm.runner import config_of
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R017.3"
 # spec: MERISTEM-HARNESS-CYCLE-R017.3
@@ -44,8 +44,8 @@ def _env() -> rlm_runner._Env:
     return rlm_runner._Env(
         text="abcd",
         depth=0,
-        config=RLMConfig(),
-        budget=SharedBudget(RunBudget()),
+        config=config_of(own_plan(model=None)),
+        budget=SharedBudget(own_budget()),
         ports=support.PORTS,
     )
 
@@ -139,8 +139,8 @@ async def test_each_mode_runs_as_decided():
     result = await rlm_runner.run_rlm(
         "t",
         "abcd",
-        config=RLMConfig(
-            model=FunctionModel(root), sub_model=FunctionModel(child_model)
+        config=config_of(
+            own_plan(model=FunctionModel(root)), sub_model=FunctionModel(child_model)
         ),
         ports=support.PORTS,
     )

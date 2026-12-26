@@ -19,7 +19,8 @@ from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.graph.executor import run
-from meristem.graph.state import RunPlan, RunRequest, RunStatus
+from meristem.graph.own_settings import own_plan
+from meristem.graph.state import RunRequest, RunStatus
 
 pytestmark = pytest.mark.asyncio
 GOOD = [{"text": "look", "status": "pending"}]
@@ -52,7 +53,7 @@ class _Model:
 
     async def work(self) -> None:
         tools = (FunctionToolset([look]),)
-        plan = RunPlan(
+        plan = own_plan(
             model=FunctionModel(self.answer), steps=("task",), toolsets=tools
         )
         result = await run(RunRequest(task="task"), plan=plan)

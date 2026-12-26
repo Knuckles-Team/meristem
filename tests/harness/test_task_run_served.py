@@ -11,9 +11,9 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from test_changeset_loop import Source
 
-from meristem.graph import RunPlan
 from meristem.graph.executor import iterate_run
-from meristem.graph.state import CodingConfig, HarnessConfig
+from meristem.graph.own_settings import own_harness, own_plan
+from meristem.graph.state import CodingConfig
 from meristem.harness.changeset_loop import Submitted
 from meristem.harness.task_run import TaskRunContext
 
@@ -36,10 +36,10 @@ async def _serve(gates: list[str], source: Source) -> tuple[list, dict]:
         args = {"edits": EDITS, "fast_gates": gates}
         return ModelResponse(parts=[program_support.call("run_task", json.dumps(args))])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(respond),
         steps=("code",),
-        harness=HarnessConfig(coding=CodingConfig(task_run=CONTEXT)),
+        harness=own_harness(coding=CodingConfig(task_run=CONTEXT)),
     )
     events = [e async for e in iterate_run(support.request(task="t"), plan=plan)]
     return events, observed[0]

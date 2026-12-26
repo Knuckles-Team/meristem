@@ -9,8 +9,9 @@ import ports_support as support
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from meristem.graph import HarnessConfig, HeldOutputConfig, RunPlan
+from meristem.graph import HeldOutputConfig
 from meristem.graph.executor import iterate_run
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness.held_item import held_output_block
 
 CONFIG = HeldOutputConfig(
@@ -24,10 +25,10 @@ CONFIG = HeldOutputConfig(
 
 
 async def _terminal(held: HeldOutputConfig | None, text: str = "done") -> dict:
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text=text),
         steps=("q",),
-        harness=HarnessConfig(held_output=held),
+        harness=own_harness(held_output=held),
     )
     events = [e async for e in iterate_run(support.request(task="t"), plan=plan)]
     return events[-1]
@@ -63,10 +64,10 @@ async def test_completed_run_emits_the_held_output_block():
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R101")
 async def test_no_block_without_config_or_completion():
     assert "held_output" not in (await _terminal(None))["result"]
-    failing = RunPlan(
+    failing = own_plan(
         model=TestModel(call_tools=["missing"]),
         steps=("q",),
-        harness=HarnessConfig(held_output=CONFIG),
+        harness=own_harness(held_output=CONFIG),
         tool_names=("missing",),
     )
     events = [e async for e in iterate_run(support.request(task="t"), plan=failing)]

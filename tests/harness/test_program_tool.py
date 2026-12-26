@@ -24,10 +24,9 @@ from pydantic_ai.toolsets import FunctionToolset
 from meristem.core import program_worker
 from meristem.graph.budget import LiveSharedBudget
 from meristem.graph.executor import run
+from meristem.graph.own_settings import own_budget, own_harness, own_plan, own_program
 from meristem.graph.state import (
-    HarnessConfig,
     RunBudget,
-    RunPlan,
     RunRequest,
     RunResult,
     RunStatus,
@@ -69,12 +68,12 @@ class _Talk:
         shared: LiveSharedBudget | None = None,
         **harness: Any,
     ) -> RunResult:
-        plan = RunPlan(
+        plan = own_plan(
             model=FunctionModel(self._model),
             steps=("go",),
             toolsets=(FunctionToolset(list(tools)),) if tools else (),
-            harness=HarnessConfig(program=bounds or ProgramBounds(), **harness),
-            budget=budget or RunBudget(),
+            harness=own_harness(program=bounds or own_program(), **harness),
+            budget=budget or own_budget(),
         )
         given: dict[str, Any] = {} if ports is None else {"ports": ports}
         return await run(
@@ -157,7 +156,7 @@ async def test_a_call_that_waits_holds_only_its_line() -> None:
         "[*both, await look()]"
     )
     # The wait is longer than the time of work that the program has.
-    bounds = ProgramBounds(seconds=0.5)
+    bounds = own_program(seconds=0.5)
     running = asyncio.create_task(talk.work([Tool(pay), Tool(look)], bounds))
     await asyncio.wait_for(beside.wait(), 20)
     await asyncio.sleep(1.2)
@@ -271,7 +270,7 @@ for kind in ['fine', 'refuses', 'fails']:
         )
         yield {0: sent}
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(stream_function=stream),
         steps=("go",),
         toolsets=(FunctionToolset([answer]),),
@@ -310,7 +309,7 @@ for kind in ['fine', 'refuses', 'fails']:
 async def test_an_endless_loop_ends_and_the_run_goes_on() -> None:
     sent: list[int] = []
     talk = _Talk("while True:\n    pass", "await put(number=2)")
-    result = await talk.work([_numbered(sent)], ProgramBounds(seconds=0.3))
+    result = await talk.work([_numbered(sent)], own_program(seconds=0.3))
     assert (result.status, sent) == (RunStatus.COMPLETED, [2])
     assert "ran longer" in str(talk.answers[0])
 
@@ -321,7 +320,7 @@ async def test_memory_over_the_bound_ends_the_program_only() -> None:
     talk = _Talk(
         "a = []\nwhile True:\n    a.append(chr(65) * 50000)", "await put(number=2)"
     )
-    bounds = ProgramBounds(memory_bytes=32 * 1024 * 1024)
+    bounds = own_program(memory_bytes=32 * 1024 * 1024)
     await talk.work([_numbered(sent)], bounds)
     assert "memory limit exceeded" in str(talk.answers[0])
     assert "The variables are gone" in str(talk.answers[0])
@@ -334,7 +333,7 @@ async def test_calls_over_the_bound_are_refused() -> None:
     sent: list[int] = []
     talk = _Talk("for n in range(9):\n    await put(number=n)")
     tool = _numbered(sent, metadata=READS)
-    result = await talk.work([tool], ProgramBounds(calls=4))
+    result = await talk.work([tool], own_program(calls=4))
     assert (result.status, sent) == (RunStatus.COMPLETED, [0, 1, 2, 3])
     assert "4" in str(talk.answers[0])
 
@@ -359,7 +358,7 @@ async def test_over_the_bound_of_changes_a_person_is_asked_once(
     talk = _Talk(
         "import asyncio\nawait asyncio.gather(*[put(number=n) for n in range(5)])"
     )
-    result = await talk.work([_numbered(sent)], ProgramBounds(changes=2), ports)
+    result = await talk.work([_numbered(sent)], own_program(changes=2), ports)
     assert result.status is RunStatus.COMPLETED
     assert sent == list(range(kept))
     if answer == 5:
@@ -372,7 +371,7 @@ async def test_over_the_bound_of_changes_a_person_is_asked_once(
 async def test_the_calls_of_a_program_do_not_use_up_those_of_the_model() -> None:
     sent: list[int] = []
     talk = _Talk("for n in range(300):\n    await put(number=n)", "await put(number=1)")
-    budget = RunBudget(tool_calls_limit=2)
+    budget = own_budget(tool_calls_limit=2)
     result = await talk.work([_numbered(sent, metadata=READS)], budget=budget)
     assert (result.status, len(sent)) == (RunStatus.COMPLETED, 301)
     # The model sent two programs, and that is what its bound counts.
@@ -399,7 +398,7 @@ async def test_a_run_that_spent_its_calls_goes_on_with_what_it_has(
     look = Tool(
         _numbered(other).function, name="look", metadata={"read_only": not reads}
     )
-    bounds = ProgramBounds(run_reads=3 if reads else 9, run_changes=9 if reads else 3)
+    bounds = own_program(run_reads=3 if reads else 9, run_changes=9 if reads else 3)
     tool = _numbered(sent, metadata={"read_only": reads})
     result = await talk.work([tool, look], bounds)
     # The run ends by its model, and nothing beyond the bound was carried out.
@@ -414,14 +413,14 @@ async def test_a_run_that_spent_its_calls_goes_on_with_what_it_has(
 @pytest.mark.spec("MERISTEM-RUN-R037.4")
 async def test_a_tree_of_runs_has_one_count() -> None:
     sent: list[int] = []
-    budget = RunBudget(total_tokens_limit=10**6)
+    budget = own_budget(total_tokens_limit=10**6)
     clock = asyncio.get_running_loop().time
     shared = LiveSharedBudget(budget, deadline=clock() + 60)
     program = "await many([lambda n=n: put(number=n) for n in range(4)])"
     results = [
         await _Talk(program).work(
             [_numbered(sent)],
-            ProgramBounds(run_changes=6),
+            own_program(run_changes=6),
             budget=budget,
             shared=shared,
         )
@@ -441,7 +440,7 @@ async def test_only_what_reads_for_certain_is_no_change() -> None:
 
     talk = _Talk("for n in range(9):\n    await put(number=n)")
     ports = HostPorts(call_effect=effect)
-    await talk.work([_numbered(sent)], ProgramBounds(changes=2), ports)
+    await talk.work([_numbered(sent)], own_program(changes=2), ports)
     # What the host does not know counts as a change.
     assert sent == [0, 1, 2, 3, 4]
 
@@ -460,7 +459,7 @@ async def test_a_call_with_its_own_question_is_not_covered_by_more() -> None:
         call_effect=lambda _tool, args: "single" if args["number"] < 4 else "change",
         more_changes=more,
     )
-    result = await talk.work([_numbered(sent)], ProgramBounds(changes=1), ports)
+    result = await talk.work([_numbered(sent)], own_program(changes=1), ports)
     # Each one is asked about in the call itself, so the bound does not count it.
     assert (sent, asked) == ([0, 1, 2, 3, 4], [])
     assert result.program_calls["program_changes"] == 5
@@ -515,7 +514,7 @@ async def test_a_wrong_field_is_answered_with_the_shape_and_no_value() -> None:
 async def test_printed_text_over_the_bound_is_cut() -> None:
     sent: list[int] = []
     talk = _Talk("print('y' * 9000)\nawait put(number=1)")
-    await talk.work([_numbered(sent)], ProgramBounds(printed_chars=1_000))
+    await talk.work([_numbered(sent)], own_program(printed_chars=1_000))
     [answer] = talk.answers
     assert "8001 characters left out" in answer["output"]
     assert len(answer["output"]) < 1_100
@@ -525,6 +524,6 @@ async def test_printed_text_over_the_bound_is_cut() -> None:
 async def test_programs_with_faults_end_the_run_at_their_bound() -> None:
     sent: list[int] = []
     talk = _Talk(*[f"await put(wrong{n}=1)" for n in range(20)])
-    result = await talk.work([_numbered(sent)], ProgramBounds(faults=3))
+    result = await talk.work([_numbered(sent)], own_program(faults=3))
     assert (result.status, sent) == (RunStatus.FAILED, [])
     assert len(talk.answers) == 3

@@ -16,9 +16,9 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from support.coding_fakes import Gates, Heads
 
-from meristem.graph import RunPlan
 from meristem.graph.executor import iterate_run
-from meristem.graph.state import CodingConfig, HarnessConfig
+from meristem.graph.own_settings import own_harness, own_plan
+from meristem.graph.state import CodingConfig
 from meristem.harness.delivery_run import (
     DeliveryAssignmentContext,
     DeliveryRun,
@@ -45,10 +45,10 @@ async def test_task_run_without_bound_submitter_returns_the_typed_failure():
         return ModelResponse(parts=[program_support.call("run_task", json.dumps(args))])
 
     context = TaskRunContext("t1", "ROW-1", "do it", base_digest="head-0")
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(respond),
         steps=("code",),
-        harness=HarnessConfig(coding=CodingConfig(task_run=context)),
+        harness=own_harness(coding=CodingConfig(task_run=context)),
     )
     support.reset()
     events = [e async for e in iterate_run(support.request(task="t"), plan=plan)]

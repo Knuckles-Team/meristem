@@ -18,12 +18,12 @@ import meristem.graph.dependency as dependency_module
 import meristem.graph.executor as executor_module
 from meristem.graph import (
     DependencyPlan,
-    RunPlan,
     RunStatus,
     RunTask,
     ToolStep,
     run,
 )
+from meristem.graph.own_settings import own_plan
 from meristem.graph.state import (
     RunEvent,
     RunTransitionRefused,
@@ -92,7 +92,7 @@ async def test_cancel_moves_running_to_cancelling_then_stopped_cancelled(
 ) -> None:
     calls = _spy_transitions(monkeypatch)
     entered = asyncio.Event()
-    plan = RunPlan(model=FunctionModel(_hang(entered)), steps=("answer",))
+    plan = own_plan(model=FunctionModel(_hang(entered)), steps=("answer",))
     execution = asyncio.create_task(run(support.request(task="cancel"), plan=plan))
     try:
         await asyncio.wait_for(entered.wait(), 0.5)
@@ -125,7 +125,7 @@ async def test_finish_during_cancelling_is_refused(
         await asyncio.Event().wait()
         return ModelResponse(parts=[TextPart("STOP now")])
 
-    plan = RunPlan(model=FunctionModel(hang), steps=("answer",))
+    plan = own_plan(model=FunctionModel(hang), steps=("answer",))
     execution = asyncio.create_task(run(support.request(task="cancel"), plan=plan))
     try:
         await asyncio.wait_for(entered.wait(), 0.5)
@@ -165,7 +165,7 @@ async def test_drain_error_moves_cancelling_to_failed(
         pytest.fail("drain-error plan must not call the model")
 
     support.register_tool_caller(caller)
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         dependency_plan=DependencyPlan(
             tasks=(RunTask("tool", call=ToolStep("server", "wait", {})),),
@@ -202,7 +202,7 @@ async def test_cancel_cancels_active_tasks_and_skips_pending_ones(
 ) -> None:
     calls = _spy_transitions(monkeypatch)
     entered = asyncio.Event()
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(_hang(entered)),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -246,7 +246,7 @@ async def test_drain_complete_waits_for_the_last_active_task(
         await asyncio.Event().wait()
         return ModelResponse(parts=[TextPart("done")])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(hang),
         dependency_plan=DependencyPlan(
             tasks=(

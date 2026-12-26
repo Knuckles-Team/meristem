@@ -7,7 +7,8 @@ import ports_support as support
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import plan as harness_plan
 from meristem.harness import run_lifecycle
 
@@ -31,11 +32,11 @@ async def _run_before_step(hook) -> dict:
     """One run whose admitted ``before_step`` consumer is ``hook``."""
     lifecycle = run_lifecycle.RunLifecycle(consumers=("workflows",))
     lifecycle.add("workflows", "before_step", hook)
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         lifecycle=lifecycle,
-        harness=HarnessConfig(consumers=("workflows",)),
+        harness=own_harness(consumers=("workflows",)),
     )
     support.register_run_decision_provider(lambda request: plan)
     graph, config = create_graph_agent(agent_model="m", ports=support.PORTS)

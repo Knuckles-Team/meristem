@@ -6,7 +6,8 @@ import ports_support as support
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import RunPlan, create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import plan as harness_plan
 from meristem.harness import run_lifecycle
 
@@ -25,12 +26,12 @@ async def _run_on_start(hook, *, plan: RunPlan) -> tuple[dict, RunPlan]:
 
 def _plan(transformation: dict | None) -> RunPlan:
     lifecycle = run_lifecycle.RunLifecycle(consumers=("skill_transformation",))
-    return RunPlan(
+    return own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         skill_transformation=transformation,
         lifecycle=lifecycle,
-        harness=HarnessConfig(consumers=("skill_transformation",)),
+        harness=own_harness(consumers=("skill_transformation",)),
     )
 
 

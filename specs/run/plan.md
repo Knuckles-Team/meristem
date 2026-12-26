@@ -220,7 +220,7 @@ The following exact interfaces must exist before the snapshot bridge can ship:
    served run-plan decision method. It does not enable the scaffold. The existing
    EG owner is `medulla-decision-engine R128` (`harness_config`, including `.3` answer
    and `.6` scaffold rule); refresh its producer/client evidence before wiring
-   the result. A default `HarnessConfig()` proves the AU
+   the result. An `own_harness()` proves the AU
    mechanism, not an authenticated deployed decision or inspector journey.
 
 These source observations are bounded to the stated local revisions. They do

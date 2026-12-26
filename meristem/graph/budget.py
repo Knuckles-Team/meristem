@@ -7,7 +7,7 @@ import math
 from collections.abc import Iterator, Mapping
 from contextlib import nullcontext
 from dataclasses import dataclass, replace
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 from pydantic_ai import RunContext
 from pydantic_ai.capabilities import AbstractCapability, WrapModelRequestHandler
@@ -83,19 +83,30 @@ async def _request_drained(
     return response
 
 
+class CountedLimits(Protocol):
+    """The limits that a budget counts against; ``None`` is no limit."""
+
+    @property
+    def request_limit(self) -> int | None: ...
+    @property
+    def tool_calls_limit(self) -> int | None: ...
+    @property
+    def total_tokens_limit(self) -> int | None: ...
+
+
 class SharedBudget(AbstractCapability[Any]):
     """Reserve before dispatch, never reset the budget for a child or retry.
 
     Reservations have no await between their check and increment. They are
     atomic within the run's event loop. A failed/cancelled attempt still consumes
-    its reservation. An unspecified tool limit uses a finite fallback of 50.
+    its reservation. ``None`` is no limit, as the host wrote it.
     Token accounting uses reported responses, as in the serial
     loop: unknown in-flight token usage cannot be predicted or pre-reserved.
     """
 
     def __init__(
         self,
-        budget: RunBudget,
+        budget: CountedLimits,
         *,
         max_concurrent_requests: int | None = None,
         initial_usage: RunUsage | None = None,
@@ -107,9 +118,7 @@ class SharedBudget(AbstractCapability[Any]):
         self._has_initial_usage = initial_usage is not None
         self.limits = UsageLimits(
             request_limit=budget.request_limit,
-            tool_calls_limit=50
-            if budget.tool_calls_limit is None
-            else budget.tool_calls_limit,
+            tool_calls_limit=budget.tool_calls_limit,
             total_tokens_limit=budget.total_tokens_limit,
         )
         self.slots = (

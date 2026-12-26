@@ -10,13 +10,12 @@ from pydantic_ai.models.test import TestModel
 from support.recorded_engine import RecordedEnginePort
 
 from meristem.graph import (
-    HarnessConfig,
     RunPlan,
     budget,
     create_graph_agent,
     execute_graph,
 )
-from meristem.graph.state import RunBudget, StopRule
+from meristem.graph.own_settings import own_budget, own_harness, own_plan, own_stop
 from meristem.harness import run_lifecycle
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R012.1"
@@ -29,13 +28,13 @@ def _params(capacity: int) -> dict:
 
 def _plan() -> RunPlan:
     lifecycle = run_lifecycle.RunLifecycle(consumers=("topology",))
-    return RunPlan(
+    return own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
-        budget=RunBudget(max_concurrent_requests=2),
-        stop=StopRule(max_steps=5),
+        budget=own_budget(max_concurrent_requests=2),
+        stop=own_stop(max_steps=5),
         lifecycle=lifecycle,
-        harness=HarnessConfig(consumers=("topology",)),
+        harness=own_harness(consumers=("topology",)),
     )
 
 

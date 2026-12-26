@@ -12,12 +12,11 @@ from pydantic_ai.usage import RequestUsage, RunUsage
 from meristem import host_ports
 from meristem.graph import (
     DependencyPlan,
-    RunBudget,
-    RunPlan,
     RunStatus,
     RunTask,
     run,
 )
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.harness.conversation_history import decode_completed_history
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R001.9.1")
@@ -59,10 +58,10 @@ async def test_first_request_uses_only_bound_history_with_fresh_budget(bound):
         bind(json.dumps(envelope()))
     result = await run(
         support.request(task="new question", run_id="current"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(respond),
             steps=("new question",),
-            budget=RunBudget(request_limit=1, total_tokens_limit=10),
+            budget=own_budget(request_limit=1, total_tokens_limit=10),
         ),
     )
     assert result.status is RunStatus.COMPLETED
@@ -99,7 +98,7 @@ async def test_bad_history_refuses_before_model_effect(change):
     bind(json.dumps(value))
     result = await run(
         support.request(task="new", run_id="current"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("new",)),
+        plan=own_plan(model=FunctionModel(respond), steps=("new",)),
     )
     assert result.status is RunStatus.FAILED
     assert calls == []
@@ -122,7 +121,7 @@ async def test_dependency_history_refuses_before_model_effect():
     bind(json.dumps(envelope()))
     result = await run(
         support.request(task="new", run_id="current"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(respond),
             dependency_plan=DependencyPlan(
                 tasks=(RunTask("one", "new"),),
@@ -149,7 +148,7 @@ async def test_provider_failure_is_not_empty_history_or_private_error():
     support.register_run_history_provider(denied)
     result = await run(
         support.request(task="new"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("new",)),
+        plan=own_plan(model=FunctionModel(respond), steps=("new",)),
     )
     assert calls == []
     assert result.status is RunStatus.FAILED
@@ -198,7 +197,7 @@ async def test_nested_model_authority_refuses_before_effects(field, value):
     bind(json.dumps(data))
     result = await run(
         support.request(task="new", run_id="current"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("new",)),
+        plan=own_plan(model=FunctionModel(respond), steps=("new",)),
     )
     assert result.status is RunStatus.FAILED
     assert calls == []
@@ -258,10 +257,10 @@ async def test_checkpoint_selection_is_one_read_without_legacy_fallback(prior):
     support.register_run_history_provider(old_history)
     result = await run(
         support.request(task="new question", run_id="current"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(respond),
             steps=("new question",),
-            budget=RunBudget(request_limit=1, total_tokens_limit=10),
+            budget=own_budget(request_limit=1, total_tokens_limit=10),
         ),
     )
     assert result.status is RunStatus.COMPLETED
@@ -286,7 +285,7 @@ async def test_current_checkpoint_precedes_history_before_planning_or_model(curr
 
     def decide(request):
         effects.append("planning")
-        return RunPlan(model="unused", steps=("new",))
+        return own_plan(model="unused", steps=("new",))
 
     support.register_run_checkpoint_provider(checkpoints)
     support.register_run_history_provider(old_history)
@@ -328,7 +327,7 @@ async def test_partial_or_malformed_selection_refuses_without_fallback(selection
 
     def decide(request):
         effects.append("planning")
-        return RunPlan(model=FunctionModel(respond), steps=("new",))
+        return own_plan(model=FunctionModel(respond), steps=("new",))
 
     support.register_run_checkpoint_provider(checkpoints)
     support.register_run_history_provider(old_history)
@@ -400,11 +399,11 @@ async def test_supplied_plan_usage_survives_history_refusal_exactly_once(case, e
     support.register_run_checkpoint_provider(checkpoints)
     result = await run(
         support.request(task="new", run_id="current"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(respond),
             steps=("new",),
             initial_usage=RunUsage(requests=1, input_tokens=3, output_tokens=4),
-            budget=RunBudget(request_limit=2),
+            budget=own_budget(request_limit=2),
         ),
     )
     succeeded = case == "success"
@@ -458,7 +457,7 @@ async def test_selected_child_history_is_bound_before_model(mismatch):
     support.register_run_checkpoint_provider(select)
     result = await run(
         support.request(task="new question", run_id="current"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("new question",)),
+        plan=own_plan(model=FunctionModel(respond), steps=("new question",)),
     )
     if mismatch:
         assert result.status is RunStatus.FAILED
@@ -494,7 +493,7 @@ async def test_missing_child_history_and_current_checkpoint_fail_closed(current)
     support.register_run_checkpoint_provider(select)
     result = await run(
         support.request(task="new", run_id="current"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("new",)),
+        plan=own_plan(model=FunctionModel(respond), steps=("new",)),
     )
     assert result.status is RunStatus.FAILED
     assert not calls
@@ -539,7 +538,7 @@ async def test_oversized_child_binding_refuses_before_model(field):
     support.register_run_checkpoint_provider(select)
     result = await run(
         support.request(task="new", run_id="current"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("new",)),
+        plan=own_plan(model=FunctionModel(respond), steps=("new",)),
     )
     assert result.status is RunStatus.FAILED
     assert not calls
@@ -577,9 +576,11 @@ async def test_selected_child_history_preserves_shared_limit_and_fresh_run_usage
         )
 
     support.register_run_checkpoint_provider(select)
-    budget = RunBudget(request_limit=2)
+    budget = own_budget(request_limit=2)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
-    plan = RunPlan(model=FunctionModel(respond), steps=("new question",), budget=budget)
+    plan = own_plan(
+        model=FunctionModel(respond), steps=("new question",), budget=budget
+    )
     parent = await run(
         support.request(task="parent", run_id="parent"),
         plan=plan,
@@ -660,7 +661,7 @@ async def test_selected_child_refusal_does_not_spend_enclosing_budget(case):
         return ModelResponse(parts=[TextPart("unexpected")])
 
     support.register_run_checkpoint_provider(select)
-    budget = RunBudget(request_limit=1)
+    budget = own_budget(request_limit=1)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     dependency = (
         DependencyPlan(
@@ -671,7 +672,7 @@ async def test_selected_child_refusal_does_not_spend_enclosing_budget(case):
     )
     result = await run(
         support.request(task="new", run_id="child"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(respond),
             steps=("new",),
             budget=budget,

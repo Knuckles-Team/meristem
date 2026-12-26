@@ -1,7 +1,7 @@
 """Recursive run loop: one root agent that reads a long input through tools
 and delegates bounded sub-queries to child runs, up to a depth it is given."""
 
-from .runner import RLMConfig, run_rlm
+from .runner import RLMConfig, config_of, run_rlm
 from .telemetry import FailureClass, SandboxFatalError, classify_failure
 
 __all__ = [
@@ -9,5 +9,6 @@ __all__ = [
     "RLMConfig",
     "SandboxFatalError",
     "classify_failure",
+    "config_of",
     "run_rlm",
 ]

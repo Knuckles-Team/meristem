@@ -14,7 +14,8 @@ import pytest
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
-from meristem.graph import RunBudget, RunPlan, RunStatus, StopRule, run
+from meristem.graph import RunStatus, run
+from meristem.graph.own_settings import own_budget, own_plan, own_stop
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R084.3"
 
@@ -29,20 +30,20 @@ async def test_budget_cancel_and_model_stop_carry_distinct_reasons() -> None:
         return ModelResponse(parts=[TextPart("done")])
 
     # 1. A model stop marker keeps the run stopped with the requested reason.
-    plan_stop = RunPlan(
+    plan_stop = own_plan(
         model=FunctionModel(lambda m, i: ModelResponse(parts=[TextPart("STOP now")])),
         steps=("answer",),
-        stop=StopRule(stop_markers=("STOP",)),
+        stop=own_stop(stop_markers=("STOP",)),
     )
     stopped = await run(support.request(task="stop"), plan=plan_stop)
     assert stopped.status is RunStatus.STOPPED_REQUESTED
     assert stopped.status.stop_reason == "requested"
 
     # 2. A fired budget deadline keeps the run stopped with the budget reason.
-    plan_budget = RunPlan(
+    plan_budget = own_plan(
         model=FunctionModel(hang),
         steps=("answer",),
-        budget=RunBudget(timeout_seconds=0.05),
+        budget=own_budget(timeout_seconds=0.05),
     )
     request = support.request(task="budget")
     budget_run = asyncio.create_task(run(request, plan=plan_budget))
@@ -64,7 +65,7 @@ async def test_budget_cancel_and_model_stop_carry_distinct_reasons() -> None:
         await asyncio.Event().wait()
         return ModelResponse(parts=[TextPart("done")])
 
-    plan_cancel = RunPlan(model=FunctionModel(hang2), steps=("answer",))
+    plan_cancel = own_plan(model=FunctionModel(hang2), steps=("answer",))
     cancelled = asyncio.create_task(
         run(support.request(task="cancel"), plan=plan_cancel)
     )

@@ -9,6 +9,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph.executor import run
+from meristem.graph.own_settings import own_plan
 from meristem.graph.state import (
     DependencyPlan,
     RunPlan,
@@ -17,7 +18,7 @@ from meristem.graph.state import (
     RunTask,
 )
 from meristem.host_ports import HostPorts
-from meristem.rlm.runner import RLMConfig, run_rlm
+from meristem.rlm.runner import config_of, run_rlm
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.spec("MERISTEM-RUN-R030")]
 CUT_OFF = "budget: the answer of the model was cut off at its length limit"
@@ -41,13 +42,13 @@ class _Model:
 def _chain(model: _Model) -> RunPlan:
     tasks = (RunTask("a", "first"), RunTask("b", "second", ("a",)))
     graph = DependencyPlan(tasks, "b", 1, "plan:cut")
-    return RunPlan(model=model.model, dependency_plan=graph)
+    return own_plan(model=model.model, dependency_plan=graph)
 
 
 async def test_a_cut_off_answer_ends_the_run_as_stopped() -> None:
     model = _Model(1)
     result = await run(
-        RunRequest(task="t"), plan=RunPlan(model=model.model, steps=("t",))
+        RunRequest(task="t"), plan=own_plan(model=model.model, steps=("t",))
     )
     assert result.status is RunStatus.STOPPED_BUDGET
     assert str(result.error).startswith(CUT_OFF)
@@ -68,7 +69,7 @@ async def test_no_step_reads_a_cut_off_answer() -> None:
 async def test_an_answer_that_a_filter_or_an_error_ended_fails_the_run(
     end: str, said: str
 ) -> None:
-    for plan_of in (_chain, lambda m: RunPlan(model=m.model, steps=("t", "u"))):
+    for plan_of in (_chain, lambda m: own_plan(model=m.model, steps=("t", "u"))):
         model = _Model(1, end=end)
         result = await run(RunRequest(task="t"), plan=plan_of(model))
         assert (result.status, result.output) == (RunStatus.FAILED, "")
@@ -87,6 +88,6 @@ async def test_a_whole_answer_is_a_result_as_before() -> None:
 
 
 async def test_a_recursive_run_fails_with_a_cut_off_answer() -> None:
-    config = RLMConfig(model=_Model(1).model)
+    config = config_of(own_plan(model=_Model(1).model))
     answer = await run_rlm("t", input_text="x", config=config, ports=HostPorts())
     assert not answer["ok"] and "cut off" in answer["error"], answer

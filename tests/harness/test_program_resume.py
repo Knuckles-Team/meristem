@@ -15,9 +15,9 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.tools import Tool
 from pydantic_ai.toolsets import FunctionToolset
 
-from meristem.graph import RunPlan, RunRequest, iterate_run
-from meristem.graph.state import DependencyPlan, HarnessConfig, RunBudget, RunTask
-from meristem.harness.program_bounds import ProgramBounds
+from meristem.graph import RunRequest, iterate_run
+from meristem.graph.own_settings import own_budget, own_harness, own_plan, own_program
+from meristem.graph.state import DependencyPlan, RunTask
 from meristem.host_ports import CallParked, CutOffCall, CutOffEnd, HostPorts
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R037.3")
@@ -127,7 +127,7 @@ async def _go(
     model = _model(*programs, read=[] if read is None else read)
     last: dict[str, Any] = {}
     request = RunRequest(task="go", run_id="r1", ports=ports or host.ports)
-    async for last in iterate_run(request, plan=RunPlan(model=model, **given)):
+    async for last in iterate_run(request, plan=own_plan(model=model, **given)):
         pass
     return last
 
@@ -270,7 +270,7 @@ async def test_the_question_for_more_changes_can_wait_too() -> None:
     ports = host.ports
     ports.more_changes = more
     program = "for n in range(3):\n    await send(to=str(n))"
-    bounds = HarnessConfig(program=ProgramBounds(changes=2))
+    bounds = own_harness(program=own_program(changes=2))
     assert (await _go(host, program, ports=ports, harness=bounds))["type"] == (
         "run_parked"
     )
@@ -373,7 +373,7 @@ async def test_a_run_that_nothing_keeps_can_not_be_parked() -> None:
     desk = Desk()
     desk.stuck["bob"] = _parks
     model = _model(CUT, read=[])
-    plan = RunPlan(model=model, steps=("go",), tool_names=("send", "look"))
+    plan = own_plan(model=model, steps=("go",), tool_names=("send", "look"))
     request = RunRequest(task="go", ports=HostPorts(native=desk))
     events = [event async for event in iterate_run(request, plan=plan)]
     assert events[-1]["type"] == "error"
@@ -414,11 +414,11 @@ async def test_steps_beside_a_parked_one_go_on_after_the_yes() -> None:
 
     async def go() -> dict[str, Any]:
         last: dict[str, Any] = {}
-        plan = RunPlan(
+        plan = own_plan(
             model=FunctionModel(work, model_name="scripted"),
             dependency_plan=graph,
             tool_names=("send", "look"),
-            budget=RunBudget(max_concurrent_requests=2),
+            budget=own_budget(max_concurrent_requests=2),
         )
         request = RunRequest(task="go", run_id="r1", ports=host.ports)
         async for last in iterate_run(request, plan=plan):

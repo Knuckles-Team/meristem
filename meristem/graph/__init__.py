@@ -9,6 +9,15 @@ from meristem.host_ports import ToolCaller, ToolOutcome, ToolStepResult
 
 from .builder import RunGraph, create_graph_agent, initialize_graph_from_workspace
 from .executor import AgentRunExecutor, LiveSharedBudget, iterate_run, resolve_plan, run
+from .own_settings import (
+    default_run_plan,
+    own_budget,
+    own_harness,
+    own_plan,
+    own_program,
+    own_recursion,
+    own_stop,
+)
 from .runner import (
     GraphEventHandler,
     execute_graph,
@@ -31,6 +40,7 @@ from .state import (
     GraphState,
     HarnessConfig,
     HeldOutputConfig,
+    RecursionBounds,
     RunBudget,
     RunEvent,
     RunFailed,
@@ -48,7 +58,6 @@ from .state import (
     ToolCallFailed,
     ToolCallRefused,
     ToolStep,
-    default_run_plan,
 )
 
 __all__ = [
@@ -63,6 +72,7 @@ __all__ = [
     "HarnessConfig",
     "HeldOutputConfig",
     "LiveSharedBudget",
+    "RecursionBounds",
     "RunBudget",
     "RunEvent",
     "RunFailed",
@@ -92,6 +102,12 @@ __all__ = [
     "ToolStepResult",
     "create_graph_agent",
     "default_run_plan",
+    "own_budget",
+    "own_harness",
+    "own_plan",
+    "own_program",
+    "own_recursion",
+    "own_stop",
     "execute_graph",
     "execute_graph_iter",
     "execute_graph_stream",

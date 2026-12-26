@@ -15,13 +15,11 @@ from pydantic_ai.providers.openai import OpenAIProvider
 from meristem import host_ports
 from meristem.graph import (
     AgentRunExecutor,
-    RunBudget,
     RunPlan,
     RunStatus,
-    StopRule,
 )
+from meristem.graph.own_settings import own_budget, own_harness, own_plan, own_stop
 from meristem.graph.run_clock import PlacedModel
-from meristem.graph.state import HarnessConfig
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R001.13.1")
 
@@ -74,11 +72,11 @@ def fixture(
     model = (OpenAIResponsesModel if responses else OpenAIChatModel)(
         "test-model", provider=provider, settings=defaults
     )
-    plan = RunPlan(
+    plan = own_plan(
         model=model,
         execution_constraint="text-only",
         steps=("hello",),
-        budget=RunBudget(
+        budget=own_budget(
             request_limit=1,
             tool_calls_limit=0,
             total_tokens_limit=20,
@@ -87,8 +85,8 @@ def fixture(
             max_attachment_bytes=0,
             max_concurrent_requests=1,
         ),
-        stop=StopRule(max_steps=1),
-        harness=HarnessConfig(retries=0, model_settings={"max_tokens": 10}),
+        stop=own_stop(max_steps=1),
+        harness=own_harness(retries=0, model_settings={"max_tokens": 10}),
     )
     return client, calls, plan
 
@@ -237,7 +235,15 @@ async def test_widened_plan_refuses_before_provider(field, value):
 
 
 def test_default_positional_run_plan_remains_compatible():
-    plan = RunPlan("model", "instructions", ("prompt",))
+    own = own_plan(model="model")
+    plan = RunPlan(
+        "model",
+        "instructions",
+        ("prompt",),
+        budget=own.budget,
+        stop=own.stop,
+        harness=own.harness,
+    )
     assert plan.instructions == "instructions" and plan.steps == ("prompt",)
     assert plan.execution_constraint is None
 

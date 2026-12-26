@@ -36,8 +36,8 @@ from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused, HostPorts
 
 from .checkpoint import RUN_STATE_UNKNOWN, CheckpointUnavailable
+from .own_settings import DEFAULT_MIN_CANDIDATE_SLOTS
 from .state import (
-    DEFAULT_MIN_CANDIDATE_SLOTS,
     RunBudget,
     RunPlan,
     RunRequest,

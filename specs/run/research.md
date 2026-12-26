@@ -5,7 +5,7 @@
 - Entry: `meristem/graph/executor.py:259` (`iterate_run`) runs one agent run from a received plan.
 - Executor class: `meristem/graph/executor.py:870` (`AgentRunExecutor`) is the host-facing run entry.
 - Graph entry: `meristem/graph/runner.py:103` (`execute_graph`) wraps the run for arbora.
-- Fallback plan: `meristem/graph/state.py:743` (`default_run_plan`) builds a plan without a host decision port.
+- Fallback plan: `meristem/graph/own_settings.py:111` (`default_run_plan`) builds a plan without a host decision port.
 - Media: `meristem/graph/media.py:97` (`reserve_images`) reserves the image token cost before the first model request.
 - Attachments: `meristem/graph/executor.py:222` (`_attachment_input`) enforces the received input grant.
 - Workspace: `meristem/runtime/workspace.py:130` (`DevWorkspace`) holds `apply_projection` for the projection rows.

@@ -7,7 +7,7 @@ import pytest
 from pydantic_ai.models.test import TestModel
 
 from meristem.graph.executor import resolve_plan
-from meristem.graph.state import RunPlan
+from meristem.graph.own_settings import own_plan
 from meristem.harness.knowledge_tools import (
     FlagToolUnbound,
     build_knowledge_tools,
@@ -30,7 +30,7 @@ async def test_both_tools_bound_under_allowed_tools_and_unbound_plan_fails():
         Native(["only_this", "knowledge_flag", "skills_friction_report"])
     )
     support.register_run_decision_provider(
-        lambda request: RunPlan(model=TestModel(), tool_names=("only_this",))
+        lambda request: own_plan(model=TestModel(), tool_names=("only_this",))
     )
     request = support.request("task", allowed_tools=["only_this"])
     plan = await resolve_plan(request, {})

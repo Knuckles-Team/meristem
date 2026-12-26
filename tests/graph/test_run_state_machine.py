@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from meristem.graph.own_settings import own_plan
 from meristem.graph.state import (
     RUN_TERMINAL_VOCAB,
     RunEvent,
@@ -350,7 +351,7 @@ async def test_execute_graph_status_changes_all_pass_through_transition(
     from pydantic_ai.models.function import FunctionModel
 
     import meristem.graph.executor as executor_module
-    from meristem.graph import RunPlan, run
+    from meristem.graph import run
 
     calls: list[tuple[RunStatus, str, RunStatus]] = []
     original = executor_module.transition
@@ -365,7 +366,7 @@ async def test_execute_graph_status_changes_all_pass_through_transition(
     def model(messages, info):
         return ModelResponse(parts=[TextPart(str(messages[-1].parts[-1].content))])
 
-    plan = RunPlan(model=FunctionModel(model), steps=("first", "second"))
+    plan = own_plan(model=FunctionModel(model), steps=("first", "second"))
     result = await run(support.request(task="t"), plan=plan)
 
     assert result.status is RunStatus.COMPLETED

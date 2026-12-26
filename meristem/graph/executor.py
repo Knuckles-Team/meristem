@@ -65,6 +65,7 @@ from .dependency import (
 from .live_events import CallsInside, run_step
 from .media import MediaAdmission, apply_policy, reserve_images, resolve_refs
 from .metrics import MeasuredModel, RunMetrics
+from .own_settings import default_run_plan
 from .run_clock import (
     ClockedModel,
     ClockedTools,
@@ -87,7 +88,6 @@ from .state import (
     RunResult,
     RunStatus,
     _result_from_dict,
-    default_run_plan,
     has_tools,
     settings_source,
     transition,

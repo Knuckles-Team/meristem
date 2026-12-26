@@ -6,7 +6,8 @@ import ports_support as support
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import run_lifecycle
 
 
@@ -30,10 +31,10 @@ async def test_execute_graph_calls_each_hook_once_in_order():
         lifecycle.add("ghost", point, ghost)
 
     graph, config = create_graph_agent(agent_model="m", ports=support.PORTS)
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
-        harness=HarnessConfig(consumers=admitted),
+        harness=own_harness(consumers=admitted),
         lifecycle=lifecycle,
     )
     support.register_run_decision_provider(lambda request: plan)
@@ -45,7 +46,7 @@ async def test_execute_graph_calls_each_hook_once_in_order():
     # Run 2: without a lifecycle on the plan the loop builds the default one
     # and no consumer step runs at all.
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=TestModel(custom_output_text="plain"), steps=("q",)
         )
     )
@@ -67,10 +68,10 @@ async def test_execute_graph_calls_each_hook_once_in_order():
 
     refusing.add("refuser", "after_step", refuse)
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=TestModel(custom_output_text="done"),
             steps=("q",),
-            harness=HarnessConfig(consumers=admitted + ("refuser",)),
+            harness=own_harness(consumers=admitted + ("refuser",)),
             lifecycle=refusing,
         )
     )

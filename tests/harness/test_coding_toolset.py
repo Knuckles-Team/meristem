@@ -11,9 +11,9 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from test_changeset_loop import Source
 
-from meristem.graph import RunPlan
 from meristem.graph.executor import iterate_run
-from meristem.graph.state import CodingConfig, HarnessConfig
+from meristem.graph.own_settings import own_harness, own_plan
+from meristem.graph.state import CodingConfig
 from meristem.harness.changeset_loop import Submitted
 
 EDITS = [{"path": "a.txt", "search": "before", "replace": "after"}]
@@ -27,10 +27,10 @@ def _plan(tool: str, args: dict, seen: list):
             return ModelResponse(parts=[TextPart("done")])
         return ModelResponse(parts=[program_support.call(tool, json.dumps(args))])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(respond),
         steps=("code",),
-        harness=HarnessConfig(coding=CodingConfig()),
+        harness=own_harness(coding=CodingConfig()),
     )
 
 
@@ -80,10 +80,10 @@ async def test_execute_graph_reaches_run_task_run():
     context = TaskRunContext("t1", "ROW-1", "do it", base_digest="head-0")
     seen: list = []
     plan = _plan("run_task", {"edits": EDITS, "fast_gates": ["true"]}, seen)
-    plan = RunPlan(
+    plan = own_plan(
         model=plan.model,
         steps=plan.steps,
-        harness=HarnessConfig(coding=CodingConfig(task_run=context)),
+        harness=own_harness(coding=CodingConfig(task_run=context)),
     )
     await _run(plan)
     assert seen[0]["status"] == "completed" and seen[0]["changeset_id"] == "cs-9"

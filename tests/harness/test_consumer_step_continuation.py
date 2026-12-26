@@ -10,7 +10,8 @@ import pytest
 from pydantic_ai.models.test import TestModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import plan_runtime, run_lifecycle
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R007.1"
@@ -36,11 +37,11 @@ def _verification_params() -> dict:
 async def _run_after_step(hook, *, port: RecordedEnginePort | None) -> dict:
     lifecycle = run_lifecycle.RunLifecycle(consumers=("step_check",))
     lifecycle.add("step_check", "after_step", hook)
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         lifecycle=lifecycle,
-        harness=HarnessConfig(consumers=("step_check",)),
+        harness=own_harness(consumers=("step_check",)),
     )
     support.register_run_decision_provider(lambda request: plan)
     if port is not None:

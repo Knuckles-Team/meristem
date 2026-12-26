@@ -6,7 +6,8 @@ from __future__ import annotations
 import pytest
 
 from meristem.graph import budget
-from meristem.graph.state import RunBudget, RunPlan
+from meristem.graph.own_settings import own_budget, own_plan
+from meristem.graph.state import RunPlan
 from meristem.harness.run_lifecycle import ConsumerRefused
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R023.1"
@@ -14,10 +15,10 @@ SPEC = "MERISTEM-HARNESS-CYCLE-R023.1"
 
 
 def _plan(sources, request_limit: int | None = None) -> RunPlan:
-    return RunPlan(
+    return own_plan(
         model="m",
         study_sources=tuple(sources),
-        budget=RunBudget(request_limit=request_limit),
+        budget=own_budget(request_limit=request_limit),
     )
 
 

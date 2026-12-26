@@ -31,14 +31,13 @@ from meristem.graph.live_events import (
     whole,
 )
 from meristem.graph.run_clock import (
-    DEFAULT_MAX_HELD_SECONDS,
     ClockedModel,
     ClockedTools,
     RunClock,
     place_of,
     require_seconds,
 )
-from meristem.graph.state import RunBudget, RunEvent, RunRequest, RunStatus, transition
+from meristem.graph.state import RunEvent, RunPlan, RunRequest, RunStatus, transition
 from meristem.harness.conversation_history import read_recursive_run_history
 from meristem.harness.program_bounds import ProgramBounds
 from meristem.harness.program_calls import OpenPrograms
@@ -59,22 +58,23 @@ ROOT_INSTRUCTIONS = (
 )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RLMConfig:
-    """Limits and models of one recursive run, as received from the host."""
+    """Limits and models of one recursive run; the host writes each limit."""
 
     model: Any = None
     sub_model: Any = None
-    max_depth: int = 3
-    preview_chars: int = 500
-    max_slice_chars: int = 20_000
-    request_limit: int = 50
-    total_tokens_limit: int | None = None
-    timeout_seconds: float = 600.0
-    max_held_seconds: float = DEFAULT_MAX_HELD_SECONDS
-    max_open_seconds: float | None = None
-    max_concurrent_requests: int = 4
-    tool_calls_limit: int | None = 50
+    max_depth: int
+    preview_chars: int
+    max_slice_chars: int
+    request_limit: int | None
+    total_tokens_limit: int | None
+    timeout_seconds: float
+    max_held_seconds: float
+    max_open_seconds: float | None
+    max_concurrent_requests: int
+    tool_calls_limit: int | None
+    program: ProgramBounds
 
     def __post_init__(self) -> None:
         require_seconds("max_held_seconds", self.max_held_seconds)
@@ -184,7 +184,7 @@ def _agent(
             ClockedTools(clock, programs),
             RefusedCalls(programs),
             *program_tool(
-                ProgramBounds(),
+                config.program,
                 workers_of(ports),
                 programs,
                 budget.inside,
@@ -368,22 +368,29 @@ async def _run_drained(task: str, env: _Env, output_type: Any) -> Any:
     return value
 
 
+def config_of(plan: RunPlan, **given: Any) -> RLMConfig:
+    """The limits of ``plan`` for a recursive run, with ``given`` in their place."""
+    budget, recursion = plan.budget, plan.harness.recursion
+    limits: dict[str, Any] = {
+        "model": plan.model,
+        "max_depth": recursion.max_depth,
+        "preview_chars": recursion.preview_chars,
+        "max_slice_chars": recursion.max_slice_chars,
+        "request_limit": budget.request_limit,
+        "total_tokens_limit": budget.total_tokens_limit,
+        "timeout_seconds": budget.timeout_seconds,
+        "max_held_seconds": budget.max_held_seconds,
+        "max_open_seconds": budget.max_open_seconds,
+        "max_concurrent_requests": budget.max_concurrent_requests,
+        "tool_calls_limit": budget.tool_calls_limit,
+        "program": plan.harness.program,
+    }
+    return RLMConfig(**{**limits, **given})
+
+
 async def _config_from_host(task: str, ports: HostPorts) -> RLMConfig:
-    plan = await resolve_plan(RunRequest(task=task, agent_name="rlm", ports=ports), {})
-    return RLMConfig(
-        model=plan.model,
-        request_limit=50
-        if plan.budget.request_limit is None
-        else plan.budget.request_limit,
-        total_tokens_limit=plan.budget.total_tokens_limit,
-        timeout_seconds=plan.budget.timeout_seconds,
-        max_held_seconds=plan.budget.max_held_seconds,
-        max_open_seconds=plan.budget.max_open_seconds,
-        max_concurrent_requests=plan.budget.max_concurrent_requests,
-        tool_calls_limit=50
-        if plan.budget.tool_calls_limit is None
-        else plan.budget.tool_calls_limit,
-    )
+    request = RunRequest(task=task, agent_name="rlm", ports=ports)
+    return config_of(await resolve_plan(request, {}))
 
 
 async def run_rlm(
@@ -438,11 +445,7 @@ async def run_rlm(
             if value is not None and (type(value) is not int or value < 0):
                 raise ValueError(f"{name} must be a nonnegative integer")
         budget = SharedBudget(
-            RunBudget(
-                request_limit=cfg.request_limit,
-                tool_calls_limit=cfg.tool_calls_limit,
-                total_tokens_limit=cfg.total_tokens_limit,
-            ),
+            cfg,
             max_concurrent_requests=cfg.max_concurrent_requests,
         )
         if child_identity_provider is not None and lineage is None:

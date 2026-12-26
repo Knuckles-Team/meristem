@@ -17,7 +17,8 @@ from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.graph.executor import run
-from meristem.graph.state import HarnessConfig, RunPlan, RunRequest
+from meristem.graph.own_settings import own_harness, own_plan
+from meristem.graph.state import RunRequest
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R033")
 #: A list as a connector gives it: JSON as text, in the envelope of a call.
@@ -61,11 +62,11 @@ async def _run(model: Model, answers: Any = ENVELOPE, history: int = 400_000) ->
         called.append(n)
         return answers(n) if callable(answers) else answers
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         steps=("t",),
         toolsets=(FunctionToolset([fetch]),),
-        harness=HarnessConfig(tool_answer_chars=LIMIT, tool_history_chars=history),
+        harness=own_harness(tool_answer_chars=LIMIT, tool_history_chars=history),
     )
     result = await run(RunRequest(task="t"), plan=plan)
     assert result.status.value == "completed", result.error

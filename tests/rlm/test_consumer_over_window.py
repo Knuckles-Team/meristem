@@ -8,9 +8,10 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
+from meristem.graph.own_settings import own_plan
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused
-from meristem.rlm import RLMConfig
+from meristem.rlm import config_of
 from meristem.rlm import runner as rlm_runner
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R017.1"
@@ -69,7 +70,7 @@ async def test_four_chunks_make_seven_model_calls():
     result = await rlm_runner.run_rlm(
         "summarize",
         "x" * 40,
-        config=RLMConfig(model="rlm"),
+        config=config_of(own_plan(model="rlm")),
         ports=support.PORTS,
     )
 

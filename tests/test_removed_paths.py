@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from meristem import host_ports
+from meristem.graph.own_settings import own_plan
 
 ROOT = Path(__file__).resolve().parents[1]
 MAP = tomllib.loads((Path(__file__).parent / "removed_paths.toml").read_text())
@@ -125,11 +126,11 @@ def _stub_ports(sink: list) -> host_ports.HostPorts:
 async def test_stub_hostports_runs_a_one_step_graph_without_module_state():
     from pydantic_ai.models.test import TestModel
 
-    from meristem.graph import RunPlan, RunRequest, RunStatus, run
+    from meristem.graph import RunRequest, RunStatus, run
 
     first: list = []
     second: list = []
-    plan = RunPlan(model=TestModel(custom_output_text="done"), steps=("q",))
+    plan = own_plan(model=TestModel(custom_output_text="done"), steps=("q",))
     one = await run(
         RunRequest(task="t", run_id="r1", ports=_stub_ports(first)), plan=plan
     )

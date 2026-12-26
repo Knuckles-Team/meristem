@@ -9,7 +9,9 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph.live_events import LineageBinding
-from meristem.rlm import RLMConfig, run_rlm
+from meristem.graph.own_settings import own_plan
+from meristem.rlm import run_rlm
+from meristem.rlm.runner import config_of
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R060")
@@ -42,8 +44,10 @@ async def test_fan_out_emits_spawned_child_events(events):
     )
     result = await run_rlm(
         "root",
-        config=RLMConfig(
-            model=FunctionModel(root), sub_model=FunctionModel(child), max_depth=2
+        config=config_of(
+            own_plan(model=FunctionModel(root)),
+            sub_model=FunctionModel(child),
+            max_depth=2,
         ),
         lineage=LineageBinding("root-run", "run", "root", plan_id="plan"),
         child_identity_provider=lambda parent, question: next(identities),

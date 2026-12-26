@@ -10,7 +10,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
-from meristem.graph import RunBudget, RunPlan, RunRequest, RunStatus
+from meristem.graph import RunRequest, RunStatus
 from meristem.graph.harness_cycle import (
     ABSTAIN_REASONS,
     ContrastAnswer,
@@ -27,6 +27,7 @@ from meristem.graph.harness_cycle import (
     reflect,
     run_cycle_tick,
 )
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.harness.run_lifecycle import ConsumerRefused
 
 
@@ -163,7 +164,7 @@ async def test_probe_shares_conditions_and_records_trace() -> None:
         return ModelResponse(parts=[TextPart("done")])
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(model=FunctionModel(model), steps=(request.task,))
+        lambda request: own_plan(model=FunctionModel(model), steps=(request.task,))
     )
 
     traces = await probe_candidates(
@@ -200,7 +201,7 @@ async def test_probe_records_current_harness_baseline() -> None:
         return ModelResponse(parts=[TextPart("done")])
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(model=FunctionModel(model), steps=(request.task,))
+        lambda request: own_plan(model=FunctionModel(model), steps=(request.task,))
     )
 
     traces = await probe_candidates(
@@ -727,10 +728,10 @@ async def test_tick_refuses_without_owner_measurements_before_decide_or_persist(
         return ModelResponse(parts=[TextPart("done")])
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(model),
             steps=(request.task,),
-            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
+            budget=own_budget(candidate_slots=2, candidate_slots_min=2),
         )
     )
     metadata = {"harness_seed": "seed-1"}
@@ -745,9 +746,9 @@ async def test_tick_refuses_without_owner_measurements_before_decide_or_persist(
 
     outcome = await run_cycle_tick(
         request,
-        RunPlan(
+        own_plan(
             model=FunctionModel(model),
-            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
+            budget=own_budget(candidate_slots=2, candidate_slots_min=2),
         ),
         task_class="classification",
         graph=object(),
@@ -802,17 +803,17 @@ async def test_refusals_keep_harness(tmp_path) -> None:
         return ModelResponse(parts=[TextPart("done")])
 
     def plan(candidate_slots):
-        return RunPlan(
+        return own_plan(
             model=FunctionModel(model),
             steps=("task",),
-            budget=RunBudget(candidate_slots=candidate_slots, candidate_slots_min=2),
+            budget=own_budget(candidate_slots=candidate_slots, candidate_slots_min=2),
         )
 
     def registered_provider(request):
-        return RunPlan(
+        return own_plan(
             model=FunctionModel(model),
             steps=(request.task,),
-            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
+            budget=own_budget(candidate_slots=2, candidate_slots_min=2),
         )
 
     support.register_run_decision_provider(registered_provider)
@@ -937,10 +938,10 @@ async def test_slot_bounds_come_from_the_plan_budget(tmp_path) -> None:
         return ModelResponse(parts=[TextPart("done")])
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(model),
             steps=(request.task,),
-            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
+            budget=own_budget(candidate_slots=2, candidate_slots_min=2),
         )
     )
     component = tmp_path / "harness" / "system_prompt.md"
@@ -948,10 +949,10 @@ async def test_slot_bounds_come_from_the_plan_budget(tmp_path) -> None:
     component.write_text("current prompt", encoding="utf-8")
 
     def plan(slots, min_slots):
-        return RunPlan(
+        return own_plan(
             model=FunctionModel(model),
             steps=("task",),
-            budget=RunBudget(candidate_slots=slots, candidate_slots_min=min_slots),
+            budget=own_budget(candidate_slots=slots, candidate_slots_min=min_slots),
         )
 
     def tick(plan_obj, library=None):
@@ -1027,7 +1028,7 @@ async def test_port_fails_closed_without_provider() -> None:
     with pytest.raises(RuntimeError, match="arbora"):
         await drive_cycle_tick(
             support.request(task="classify"),
-            RunPlan(model="m-1"),
+            own_plan(model="m-1"),
             task_class="classification",
             graph=object(),
         )
@@ -1055,7 +1056,7 @@ async def test_drive_delegates_to_registered_provider() -> None:
     assert (
         await drive_cycle_tick(
             support.request(task="classify"),
-            RunPlan(model="m-1"),
+            own_plan(model="m-1"),
             task_class="classification",
             graph=object(),
         )
@@ -1068,7 +1069,7 @@ async def test_drive_delegates_to_registered_provider() -> None:
     with pytest.raises(TypeError, match="CycleOutcome"):
         await drive_cycle_tick(
             support.request(task="classify"),
-            RunPlan(model="m-1"),
+            own_plan(model="m-1"),
             task_class="classification",
             graph=object(),
         )
@@ -1238,7 +1239,7 @@ async def test_probe_conditions_materialized_and_matched() -> None:
         return ModelResponse(parts=[TextPart("done")])
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(model=FunctionModel(model), steps=(request.task,))
+        lambda request: own_plan(model=FunctionModel(model), steps=(request.task,))
     )
     wrong_digest = False
 

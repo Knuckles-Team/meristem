@@ -8,7 +8,8 @@ import pytest
 from pydantic_ai.models.test import TestModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import plan_runtime, run_lifecycle
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R028.1"
@@ -34,11 +35,11 @@ CURRICULUM = {
 async def _run_before_step(hook, *, port: RecordedEnginePort | None) -> dict:
     lifecycle = run_lifecycle.RunLifecycle(consumers=("curriculum",))
     lifecycle.add("curriculum", "before_step", hook)
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         lifecycle=lifecycle,
-        harness=HarnessConfig(consumers=("curriculum",)),
+        harness=own_harness(consumers=("curriculum",)),
     )
     support.register_run_decision_provider(lambda request: plan)
     if port is not None:

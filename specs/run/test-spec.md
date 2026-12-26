@@ -295,7 +295,7 @@
 - `MERISTEM-RUN-R037.4`: `tests/harness/test_program_tool.py::test_an_endless_loop_ends_and_the_run_goes_on` (L3).
 - `MERISTEM-RUN-R037.5`: `tests/harness/test_program_helpers.py::test_all_pages_of_a_list_are_read_up_to_the_bound` (L3).
 - `MERISTEM-RUN-R037.6`: planned `tests/runtime/test_program_worker.py::test_the_virtual_machine_has_no_system_call` (L3).
-- `MERISTEM-RUN-R038`: `tests/graph/test_settings_source.py::test_a_missing_decision_takes_no_value_from_the_code` (L3).
+- `MERISTEM-RUN-R038`: `tests/graph/test_settings_source.py::test_a_missing_decision_takes_no_value_from_the_code` (L3), `::test_a_bound_that_a_host_leaves_out_is_refused_by_its_name` and `::test_no_limit_that_a_host_wrote_stays_no_limit` (L2).
 - `MERISTEM-RUN-R039`: planned `tests/harness/test_address_source.py::test_only_an_equal_address_is_a_found_one` (L3).
 - `MERISTEM-RUN-R040`: `tests/runtime/test_alternatives.py::test_a_way_that_is_not_declared_is_not_taken` (L3).
 - `MERISTEM-RUN-R040.1`: `tests/runtime/test_alternatives.py::test_the_shape_refuses_each_wrong_declaration` (L3).

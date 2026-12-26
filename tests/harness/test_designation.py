@@ -7,7 +7,8 @@ from dataclasses import replace
 import pytest
 from support.scripted_port import ScriptedPort, answer
 
-from meristem.graph import HarnessConfig, RunPlan
+from meristem.graph import RunPlan
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.graph.state import GraphState, RunRequest
 from meristem.harness import designation as dz
 from meristem.harness import harness_config as hc
@@ -18,7 +19,7 @@ from meristem.host_ports import EngineDecisionRefused
 
 
 def _plan() -> RunPlan:
-    return RunPlan(model="m", steps=("q",), tool_names=("old",))
+    return own_plan(model="m", steps=("q",), tool_names=("old",))
 
 
 PAYLOAD = {
@@ -135,7 +136,7 @@ def test_sealed_config_is_applied_and_abstained_parts_take_defaults():
     assert plan.harness.recent_window_fraction == 0.25 and applied.tool_subset == (
         "t1",
     )
-    assert hc.compaction_thresholds(HarnessConfig()) == (0.6, 0.85, 0.3)
+    assert hc.compaction_thresholds(own_harness()) == (0.6, 0.85, 0.3)
     bad, bad_digest = _sealed(
         soft_threshold_q32=2**31, hard_threshold_q32=2**31, recent_window_q32=2**30
     )

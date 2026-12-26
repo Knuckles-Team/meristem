@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness.replay_intake import admit_replay_events
 from meristem.harness.retrieval_step import read_discover_verdict, run_retrieval_round
 from meristem.harness.run_lifecycle import ConsumerRefused
@@ -135,7 +136,7 @@ async def test_retrieval_consumers_run_before_the_first_model_step(events):
     import ports_support as support
     from pydantic_ai.models.test import TestModel
 
-    from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+    from meristem.graph import create_graph_agent, execute_graph
 
     async def caller(server, tool, arguments, task_id):
         body = {
@@ -145,10 +146,10 @@ async def test_retrieval_consumers_run_before_the_first_model_step(events):
         return ToolStepResult(result=body)
 
     support.PORTS.caller = caller
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
-        harness=HarnessConfig(consumers=("retrieval_round", "discover_verdict")),
+        harness=own_harness(consumers=("retrieval_round", "discover_verdict")),
     )
     support.register_run_decision_provider(lambda request: plan)
     graph, config = create_graph_agent(agent_model="m", ports=support.PORTS)

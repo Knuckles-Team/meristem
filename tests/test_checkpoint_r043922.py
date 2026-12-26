@@ -15,13 +15,13 @@ from pydantic_ai.usage import RequestUsage
 
 from meristem.graph import (
     DependencyPlan,
-    RunBudget,
     RunPlan,
     RunRequest,
     RunStatus,
     RunTask,
     run,
 )
+from meristem.graph.own_settings import own_budget, own_plan
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R001.9.2.2")
 
@@ -79,7 +79,7 @@ def _bind(port: MemoryCheckpoint) -> None:
 
 
 def _plan(model: Any, *, request_limit: int = 8, timeout_seconds: float = 60.0):
-    return RunPlan(
+    return own_plan(
         model=model,
         dependency_plan=DependencyPlan(
             tasks=(
@@ -90,7 +90,7 @@ def _plan(model: Any, *, request_limit: int = 8, timeout_seconds: float = 60.0):
             max_concurrency=1,
             plan_id="checkpoint-dag-v1",
         ),
-        budget=RunBudget(
+        budget=own_budget(
             request_limit=request_limit,
             timeout_seconds=timeout_seconds,
         ),

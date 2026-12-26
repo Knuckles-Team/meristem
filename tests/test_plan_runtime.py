@@ -15,7 +15,8 @@ from pydantic_ai.messages import (
 )
 from pydantic_ai.models.function import FunctionModel
 
-from meristem.graph import HarnessConfig, RunPlan, RunStatus, run
+from meristem.graph import RunStatus, run
+from meristem.graph.own_settings import own_budget, own_harness, own_plan
 
 
 def injected(messages):
@@ -40,7 +41,7 @@ async def test_every_run_gets_the_update_tool_and_no_plan_injects_nothing():
 
     result = await run(
         support.request(task="task"),
-        plan=RunPlan(model=FunctionModel(model), steps=("task",)),
+        plan=own_plan(model=FunctionModel(model), steps=("task",)),
     )
     assert result.status is RunStatus.COMPLETED
     # No plan yet: the tool exists and there is nothing current to inject.
@@ -76,10 +77,10 @@ async def test_two_updates_reach_each_request_but_never_stored_history(monkeypat
 
     result = await run(
         support.request(task="task"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(model),
             steps=("first prompt", "second prompt"),
-            harness=HarnessConfig(),
+            harness=own_harness(),
         ),
     )
     assert result.status is RunStatus.COMPLETED
@@ -116,10 +117,10 @@ async def test_separate_executions_start_with_empty_scaffolds():
         initial.append(injected(messages))
         return ModelResponse(parts=[TextPart("done")])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         steps=("task",),
-        harness=HarnessConfig(),
+        harness=own_harness(),
     )
     for _ in range(2):
         await run(support.request(task="task"), plan=plan)
@@ -128,7 +129,6 @@ async def test_separate_executions_start_with_empty_scaffolds():
 
 @pytest.mark.spec("MERISTEM-RUN-R001.4.3")
 async def test_budget_exit_cleans_tool_payload_without_another_request(monkeypatch):
-    from meristem.graph import RunBudget
     from meristem.harness.plan_runtime import PlanScaffold
 
     retained = []
@@ -152,11 +152,11 @@ async def test_budget_exit_cleans_tool_payload_without_another_request(monkeypat
 
     result = await run(
         support.request(task="task"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(model),
             steps=("task",),
-            harness=HarnessConfig(),
-            budget=RunBudget(request_limit=1),
+            harness=own_harness(),
+            budget=own_budget(request_limit=1),
         ),
     )
     assert result.status is RunStatus.STOPPED_BUDGET
@@ -196,10 +196,10 @@ async def test_scaffold_surface_and_imports_have_no_selection_authority():
 
     await run(
         support.request(task="task"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(model),
             steps=("task",),
-            harness=HarnessConfig(),
+            harness=own_harness(),
         ),
     )
     assert len(schemas) == 1
@@ -251,10 +251,10 @@ async def test_host_receives_only_actual_accepted_revisions():
 
     result = await run(
         support.request(task="task", run_id="bound-run"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(model),
             steps=("task",),
-            harness=HarnessConfig(),
+            harness=own_harness(),
         ),
     )
     assert result.status is RunStatus.COMPLETED
@@ -314,10 +314,10 @@ async def test_publication_failure_stops_run_without_disclosing_payload(failure_
 
     result = await run(
         support.request(task="task"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(model),
             steps=("task",),
-            harness=HarnessConfig(),
+            harness=own_harness(),
         ),
     )
     # A close failure lands after the output step's finish edge; the closed
@@ -379,10 +379,10 @@ async def test_concurrent_runs_publish_to_their_own_host_binding():
 
         return await run(
             support.request(task="task", run_id=run_id),
-            plan=RunPlan(
+            plan=own_plan(
                 model=FunctionModel(model),
                 steps=("task",),
-                harness=HarnessConfig(),
+                harness=own_harness(),
             ),
         )
 

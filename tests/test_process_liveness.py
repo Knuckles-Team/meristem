@@ -11,7 +11,7 @@ from pydantic_ai.models.function import FunctionModel
 from support.journey import execute
 from support.recorded_engine import RecordedEnginePort
 
-from meristem.graph import HarnessConfig, RunPlan
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.host_ports import ConfirmVerdict, EngineAnswer
 from meristem.runtime.liveness import (
     LivenessMonitor,
@@ -77,10 +77,10 @@ def liveness_plan(engine, ticks, processes, *, after_tick):
         await after_tick()
         return ModelResponse(parts=[TextPart("done")])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(respond),
         steps=("q",),
-        harness=HarnessConfig(consumers=("sandbox_liveness",)),
+        harness=own_harness(consumers=("sandbox_liveness",)),
     )
 
 
@@ -159,10 +159,10 @@ async def test_a_denied_or_mismatched_terminate_fails_the_run_and_kills_nothing(
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R063")
 async def test_an_unbound_sandbox_refuses_the_run():
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(lambda m, i: ModelResponse(parts=[TextPart("x")])),
         steps=("q",),
-        harness=HarnessConfig(consumers=("sandbox_liveness",)),
+        harness=own_harness(consumers=("sandbox_liveness",)),
     )
     assert "liveness_unavailable" in (await execute(plan))["error"]
 

@@ -21,12 +21,12 @@ from pydantic_ai.models.function import FunctionModel
 import meristem.graph.dependency as dependency_module
 from meristem.graph import (
     DependencyPlan,
-    RunPlan,
     RunStatus,
     RunTask,
     ToolStep,
     run,
 )
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.graph.state import TaskEvent, TaskStatus, TaskTransitionRefused
 
 transition_task = dependency_module.transition_task
@@ -231,7 +231,7 @@ async def test_failed_task_skips_every_descendant(
     async def boom(messages, info):
         raise RuntimeError("parent blew up")
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(boom),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -271,7 +271,7 @@ async def test_cancelled_task_skips_every_descendant(
         await asyncio.Event().wait()
         return ModelResponse(parts=[TextPart("done")])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(hang),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -304,7 +304,7 @@ async def test_all_failures_are_kept() -> None:
     from meristem.graph import ToolCallFailed
     from meristem.graph.budget import SharedBudget
     from meristem.graph.dependency import iterate_dependency_plan
-    from meristem.graph.state import GraphState, RunBudget
+    from meristem.graph.state import GraphState
 
     async def caller(server, tool, arguments, task_id):
         raise RuntimeError(f"{tool} failed")
@@ -312,7 +312,7 @@ async def test_all_failures_are_kept() -> None:
     def model(messages, info):
         pytest.fail("all-failure plan must not call the model")
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -341,7 +341,7 @@ async def test_all_failures_are_kept() -> None:
             state=state,
             config={},
             attachments=[],
-            budget=SharedBudget(RunBudget(request_limit=50)),
+            budget=SharedBudget(own_budget(request_limit=50)),
             emit=emit,
             deadline=None,
             tool_caller=caller,
@@ -382,7 +382,7 @@ async def test_no_sibling_completes_after_failure(
             raise RuntimeError("a failed")
         return ModelResponse(parts=[TextPart("sibling-done")])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         dependency_plan=DependencyPlan(
             tasks=(
@@ -445,7 +445,7 @@ async def test_run_dependency_graph_status_changes_all_pass_through_transition_t
     def model(messages, info):
         return ModelResponse(parts=[TextPart(str(messages[-1].parts[-1].content))])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         dependency_plan=DependencyPlan(
             tasks=(

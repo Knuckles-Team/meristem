@@ -17,16 +17,16 @@ from pydantic_ai.models.function import FunctionModel
 from meristem.graph import dependency
 from meristem.graph.budget import LiveSharedBudget
 from meristem.graph.executor import AgentRunExecutor, iterate_run
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.graph.run_clock import PlacedModel, RunClock, ToolWork
 from meristem.graph.state import (
     DependencyPlan,
-    RunBudget,
     RunPlan,
     RunRequest,
     RunTask,
 )
 from meristem.host_ports import ApprovalOutcome, HostPorts
-from meristem.rlm.runner import RLMConfig, run_rlm
+from meristem.rlm.runner import config_of, run_rlm
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R029")
 
@@ -104,15 +104,15 @@ async def _run(plan: RunPlan, ports: HostPorts | None = None) -> dict[str, Any]:
 
 
 def _plan(model: Any, **more: Any) -> RunPlan:
-    budget = RunBudget(timeout_seconds=LIMIT, max_concurrent_requests=4)
-    return RunPlan(model=model, steps=("go",), budget=budget, **more)
+    budget = own_budget(timeout_seconds=LIMIT, max_concurrent_requests=4)
+    return own_plan(model=model, steps=("go",), budget=budget, **more)
 
 
 def _parallel(model: Any) -> RunPlan:
     tasks = (RunTask("a", "a"), RunTask("b", "b"), RunTask("c", "c", ("a", "b")))
     graph = DependencyPlan(tasks, "c", 2, "plan:clock")
-    budget = RunBudget(timeout_seconds=LIMIT, max_concurrent_requests=2)
-    return RunPlan(model=model, dependency_plan=graph, budget=budget)
+    budget = own_budget(timeout_seconds=LIMIT, max_concurrent_requests=2)
+    return own_plan(model=model, dependency_plan=graph, budget=budget)
 
 
 TIMED_OUT = "budget: run timed out"
@@ -194,8 +194,8 @@ async def test_the_wait_for_an_approval_is_no_work() -> None:
         RunTask("then", "go", ("ask",)),
     )
     graph = DependencyPlan(tasks, "then", 1, "plan:clock")
-    budget = RunBudget(timeout_seconds=LIMIT, max_concurrent_requests=1)
-    plan = RunPlan(model=_model()[0], dependency_plan=graph, budget=budget)
+    budget = own_budget(timeout_seconds=LIMIT, max_concurrent_requests=1)
+    plan = own_plan(model=_model()[0], dependency_plan=graph, budget=budget)
     last = await _run(plan, HostPorts(approval=person))
     assert last["status"] == "completed", last
 
@@ -212,7 +212,7 @@ async def test_the_deadline_of_a_shared_budget_moves_too() -> None:
 
 async def test_a_recursive_run_waits_without_losing_time() -> None:
     model, _ = _model(LONGER)
-    config = RLMConfig(model=model, timeout_seconds=LIMIT)
+    config = config_of(own_plan(model=model), timeout_seconds=LIMIT)
     answer = await run_rlm("t", "text", config=config)
     assert answer["ok"], answer
 
@@ -277,8 +277,8 @@ async def test_an_approval_whose_host_never_answers_ends_after_its_own_time(
     task = RunTask("a", approval={"approver_role": "lead", "timeout_s": 1})
     graph = DependencyPlan((task,), "a", 1, "plan:clock")
     # The approval may take longer than the run may wait for a place.
-    budget = RunBudget(timeout_seconds=LIMIT, max_held_seconds=LIMIT)
-    plan = RunPlan(model=_model()[0], dependency_plan=graph, budget=budget)
+    budget = own_budget(timeout_seconds=LIMIT, max_held_seconds=LIMIT)
+    plan = own_plan(model=_model()[0], dependency_plan=graph, budget=budget)
     began = now()
     last = await _run(plan, HostPorts(approval=nobody))
     assert "without an answer of its host" in str(last), last
@@ -295,10 +295,10 @@ def _with_approvals(*names: str, model: Any = None, **budget: float) -> Any:
         steps.append(RunTask("m", "m"))
     last = RunTask("end", "end", tuple(step.task_id for step in steps))
     graph = DependencyPlan((*steps, last), "end", 3, "plan:clock")
-    return RunPlan(
+    return own_plan(
         model=model or _model()[0],
         dependency_plan=graph,
-        budget=RunBudget(timeout_seconds=LIMIT, **budget),
+        budget=own_budget(timeout_seconds=LIMIT, **budget),
     )
 
 
@@ -337,9 +337,10 @@ async def test_an_operator_can_bound_all_the_time_that_a_run_is_open() -> None:
 def test_a_time_that_is_no_number_is_refused_before_a_run(
     name: str, value: Any
 ) -> None:
-    for budget in (RunBudget, RLMConfig):
+    plan = own_plan(model=None)
+    for record in (plan.budget, config_of(plan)):
         with pytest.raises(ValueError, match=f"{name} must be a finite number"):
-            budget(**{name: value})
+            replace(record, **{name: value})
 
 
 async def test_an_inner_run_in_another_loop_counts_as_work() -> None:
@@ -361,7 +362,7 @@ async def test_the_shared_deadline_counts_for_a_run_that_waited_beside_a_working
     None
 ):
     waits, works = _model(LIMIT / 2, answers=5)[0], _model(answers=5)[0]
-    budget = RunBudget(timeout_seconds=LIMIT, max_concurrent_requests=4)
+    budget = own_budget(timeout_seconds=LIMIT, max_concurrent_requests=4)
     shared = LiveSharedBudget(budget, deadline=now() + LIMIT)
     ends: dict[str, float] = {}
 
@@ -391,8 +392,8 @@ async def test_work_beside_a_waiting_task_that_is_no_request_and_no_tool_counts(
         RunTask("c", "c", ("a", "d")),
     )
     graph = DependencyPlan(tasks, "c", 2, "plan:clock")
-    budget = RunBudget(timeout_seconds=LIMIT, max_concurrent_requests=2)
-    plan = RunPlan(model=_model(3)[0], dependency_plan=graph, budget=budget)
+    budget = own_budget(timeout_seconds=LIMIT, max_concurrent_requests=2)
+    plan = own_plan(model=_model(3)[0], dependency_plan=graph, budget=budget)
     began = now()
     last = await _run(plan, HostPorts(decision=decide))
     assert last["result"]["error"] == TIMED_OUT, last
@@ -443,7 +444,7 @@ def _lead(*inner: Any, model: Any = None) -> tuple[Any, Any]:
         work = works.current[-1]
 
         async def sub(own: Any) -> str:
-            plan = replace(_plan(own), budget=RunBudget(timeout_seconds=30))
+            plan = replace(_plan(own), budget=own_budget(timeout_seconds=30))
             request = RunRequest(task="t", ports=HostPorts(), outer=work)
             events = [event async for event in iterate_run(request, plan=plan)]
             works.ended.append(events[-1]["status"])
@@ -467,7 +468,7 @@ async def test_a_run_of_the_executor_follows_the_tool_that_started_it() -> None:
 
     async def delegate() -> str:
         plan = replace(
-            _plan(_model(LIMIT * 2)[0]), budget=RunBudget(timeout_seconds=30)
+            _plan(_model(LIMIT * 2)[0]), budget=own_budget(timeout_seconds=30)
         )
         executor = AgentRunExecutor(ports=HostPorts())
         work = works.current[-1]
@@ -492,7 +493,7 @@ async def test_the_wait_of_a_sub_agent_of_a_sub_agent_reaches_the_lead() -> None
 
     async def middle() -> str:
         plan, ports = _lead(_model(LIMIT * 2)[0])
-        plan = replace(plan, budget=RunBudget(timeout_seconds=30))
+        plan = replace(plan, budget=own_budget(timeout_seconds=30))
         request = RunRequest(task="t", ports=ports, outer=works.current[-1])
         return str([event async for event in iterate_run(request, plan=plan)][-1])
 

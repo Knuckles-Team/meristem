@@ -32,6 +32,7 @@ from meristem.graph.dependency import (
     transition_task,
     validate_dependency_plan,
 )
+from meristem.graph.own_settings import own_plan
 from meristem.graph.state import TaskEvent, TaskStatus, TaskTransitionRefused
 from meristem.host_ports import ApprovalOutcome, DecisionVerdict, HostPorts
 
@@ -69,7 +70,7 @@ def plan_of(tasks, output, capacity=2) -> RunPlan:
     async def never(messages, info):
         return ModelResponse(parts=[TextPart("unexpected")])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(never),
         dependency_plan=DependencyPlan(
             tasks=tuple(tasks),

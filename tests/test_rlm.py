@@ -13,9 +13,10 @@ from pydantic_ai.models.test import TestModel
 
 import meristem.rlm.runner as rlm_runner
 from meristem import host_ports
-from meristem.graph import RunPlan
 from meristem.graph.live_events import LineageBinding
-from meristem.rlm import RLMConfig, SandboxFatalError, classify_failure, run_rlm
+from meristem.graph.own_settings import own_budget, own_plan
+from meristem.rlm import SandboxFatalError, classify_failure, run_rlm
+from meristem.rlm.runner import config_of
 from meristem.rlm.telemetry import dominant_failure
 
 
@@ -76,7 +77,7 @@ async def test_root_reads_slices_and_recurses():
     out = await run_rlm(
         "t",
         "abcdefgh",
-        config=RLMConfig(model=root, sub_model=child),
+        config=config_of(own_plan(model=root), sub_model=child),
         ports=support.PORTS,
     )
     assert out["ok"] and out["result"] == "child-answer"
@@ -133,8 +134,8 @@ async def test_recursive_lineage_requires_explicit_child_identity_and_preserves_
 
     result = await run_rlm(
         "root",
-        config=RLMConfig(
-            model=FunctionModel(root),
+        config=config_of(
+            own_plan(model=FunctionModel(root)),
             sub_model=FunctionModel(child),
             max_depth=3,
         ),
@@ -183,8 +184,8 @@ async def test_recursive_lineage_refuses_missing_identity_before_dispatch(
 
     result = await run_rlm(
         "root",
-        config=RLMConfig(
-            model=FunctionModel(root),
+        config=config_of(
+            own_plan(model=FunctionModel(root)),
             sub_model=FunctionModel(child),
         ),
         lineage=LineageBinding("root-run", "run", "root"),
@@ -204,7 +205,7 @@ async def test_read_input_is_capped_by_the_slice_limit():
     out = await run_rlm(
         "t",
         "x" * 50,
-        config=RLMConfig(model=root, max_slice_chars=4),
+        config=config_of(own_plan(model=root), max_slice_chars=4),
         ports=support.PORTS,
     )
     assert out["result"] == "xxxx"
@@ -217,7 +218,7 @@ async def test_recursion_stops_at_max_depth(max_depth):
     out = await run_rlm(
         "t",
         "abc",
-        config=RLMConfig(model=root, max_depth=max_depth),
+        config=config_of(own_plan(model=root), max_depth=max_depth),
         ports=support.PORTS,
     )
     assert out["result"] == "refused: maximum recursion depth reached"
@@ -228,7 +229,7 @@ async def test_model_failure_returns_a_typed_failure():
         raise RuntimeError("sandbox timeout")
 
     out = await run_rlm(
-        "t", config=RLMConfig(model=FunctionModel(boom)), ports=support.PORTS
+        "t", config=config_of(own_plan(model=FunctionModel(boom))), ports=support.PORTS
     )
     assert (out["ok"], out["failure_class"]) == (False, "sandbox_exec_timeout")
 
@@ -240,14 +241,16 @@ async def test_fatal_failure_propagates():
 
     with pytest.raises(SandboxFatalError):
         await run_rlm(
-            "t", config=RLMConfig(model=FunctionModel(boom)), ports=support.PORTS
+            "t",
+            config=config_of(own_plan(model=FunctionModel(boom))),
+            ports=support.PORTS,
         )
 
 
 # spec: MERISTEM-RUN-R001.3
 async def test_without_a_model_the_host_plan_supplies_it():
     support.register_run_decision_provider(
-        lambda req: RunPlan(
+        lambda req: own_plan(
             model=TestModel(call_tools=[], custom_output_text=req.agent_name)
         )
     )
@@ -301,8 +304,8 @@ async def test_recursive_requests_refill_slots_without_holding_parent_permits():
     parent = asyncio.create_task(
         run_rlm(
             "root",
-            config=RLMConfig(
-                model=FunctionModel(root),
+            config=config_of(
+                own_plan(model=FunctionModel(root)),
                 sub_model=FunctionModel(child),
                 max_concurrent_requests=2,
             ),
@@ -361,8 +364,8 @@ async def test_nested_recursion_capacity_one_finishes_or_drains_on_cancel(cancel
     parent = asyncio.create_task(
         run_rlm(
             "root",
-            config=RLMConfig(
-                model=FunctionModel(model),
+            config=config_of(
+                own_plan(model=FunctionModel(model)),
                 max_concurrent_requests=1,
             ),
             ports=support.PORTS,
@@ -399,8 +402,8 @@ async def test_recursive_shared_budget_and_batch_refusal(
 
     result = await run_rlm(
         "root",
-        config=RLMConfig(
-            model=FunctionModel(model),
+        config=config_of(
+            own_plan(model=FunctionModel(model)),
             request_limit=request_limit,
             tool_calls_limit=tool_limit,
         ),
@@ -412,12 +415,11 @@ async def test_recursive_shared_budget_and_batch_refusal(
 
 # spec: MERISTEM-RUN-R001.7
 async def test_host_zero_request_limit_is_not_widened_to_fallback():
-    from meristem.graph import RunBudget
 
     support.register_run_decision_provider(
-        lambda req: RunPlan(
+        lambda req: own_plan(
             model=FunctionModel(lambda *_: pytest.fail("must not dispatch")),
-            budget=RunBudget(request_limit=0),
+            budget=own_budget(request_limit=0),
         )
     )
     assert (await run_rlm("t", ports=support.PORTS))["ok"] is False
@@ -447,8 +449,8 @@ async def test_repeated_recursive_cancellation_waits_for_async_child_cleanup():
     parent = asyncio.create_task(
         run_rlm(
             "root",
-            config=RLMConfig(
-                model=FunctionModel(root),
+            config=config_of(
+                own_plan(model=FunctionModel(root)),
                 sub_model=FunctionModel(child),
                 max_concurrent_requests=1,
             ),
@@ -473,9 +475,9 @@ async def test_repeated_recursive_cancellation_waits_for_async_child_cleanup():
 
 
 # spec: MERISTEM-RUN-R001.7
-@pytest.mark.parametrize("tool_limit", [None, 50])
-async def test_recursive_fallback_refuses_oversized_batch_before_child_fanout(
-    tool_limit,
+@pytest.mark.parametrize("given", [{}, {"tool_calls_limit": 50}])
+async def test_recursive_run_refuses_oversized_batch_before_child_fanout(
+    given,
 ):
     children = 0
 
@@ -494,10 +496,10 @@ async def test_recursive_fallback_refuses_oversized_batch_before_child_fanout(
 
     result = await run_rlm(
         "root",
-        config=RLMConfig(
-            model=FunctionModel(root),
+        config=config_of(
+            own_plan(model=FunctionModel(root)),
             sub_model=FunctionModel(child),
-            tool_calls_limit=tool_limit,
+            **given,
         ),
         ports=support.PORTS,
     )
@@ -574,7 +576,7 @@ async def test_recursive_history_selection_refuses_before_model(case):
     )
     result = await run_rlm(
         "task",
-        config=RLMConfig(model=FunctionModel(model)),
+        config=config_of(own_plan(model=FunctionModel(model))),
         lineage=lineage,
         ports=support.PORTS,
     )
@@ -622,7 +624,7 @@ async def test_rlm_cancel_drains_through_cancelling_and_propagates(
     execution = asyncio.create_task(
         run_rlm(
             "cancel-task",
-            config=RLMConfig(model=FunctionModel(hang)),
+            config=config_of(own_plan(model=FunctionModel(hang))),
             ports=support.PORTS,
         )
     )

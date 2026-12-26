@@ -15,8 +15,6 @@ from pydantic_ai.usage import RequestUsage
 from meristem import host_ports
 from meristem.graph import (
     DependencyPlan,
-    RunBudget,
-    RunPlan,
     RunStatus,
     RunTask,
     ToolStep,
@@ -24,6 +22,7 @@ from meristem.graph import (
     run,
 )
 from meristem.graph.executor import iterate_run
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.graph.run_clock import PlacedModel
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R001.8")
@@ -63,10 +62,10 @@ def setup(port, *, limit=50):
         return ModelResponse(parts=[TextPart(f"reply:{prompt}")])
 
     bind(port)
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(respond),
         steps=("first", "second", "third"),
-        budget=RunBudget(request_limit=limit),
+        budget=own_budget(request_limit=limit),
     )
     return support.request(task="task", run_id="same-run"), plan, prompts
 
@@ -235,11 +234,11 @@ async def test_restart_does_not_repeat_completed_native_tool_effect():
     port = HostCheckpoint()
     bind(port)
     request = support.request(task="t", run_id="native-tool-run")
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(respond),
         steps=("first", "second"),
         tool_names=("effect",),
-        budget=RunBudget(tool_calls_limit=1),
+        budget=own_budget(tool_calls_limit=1),
     )
     await stop_after_first(request, plan)
     assert effects == ["effect"]
@@ -302,9 +301,9 @@ async def test_dependency_checkpoint_restores_completed_tasks_and_shared_budget(
         return ToolStepResult(result="b")
 
     support.register_tool_caller(caller)
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(respond),
-        budget=RunBudget(request_limit=3, tool_calls_limit=1),
+        budget=own_budget(request_limit=3, tool_calls_limit=1),
         dependency_plan=DependencyPlan(
             tasks=(
                 RunTask("A", "A"),

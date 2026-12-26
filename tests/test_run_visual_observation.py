@@ -8,13 +8,13 @@ from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph import (
     DependencyPlan,
-    RunPlan,
     RunStatus,
     RunTask,
     ToolStep,
     ToolStepResult,
     run,
 )
+from meristem.graph.own_settings import own_plan
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R082")
@@ -28,7 +28,7 @@ async def test_next_step_uses_committed_reference():
         return ToolStepResult(result={"ok": True})
 
     support.PORTS.caller = caller
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(lambda messages, info: None),
         dependency_plan=DependencyPlan(
             tasks=(

@@ -24,11 +24,9 @@ from meristem import host_ports
 from meristem.graph import (
     AgentRunExecutor,
     GraphEventHandler,
-    RunBudget,
     RunPlan,
     RunRequest,
     RunStatus,
-    StopRule,
     create_graph_agent,
     default_run_plan,
     execute_graph,
@@ -37,6 +35,7 @@ from meristem.graph import (
     iterate_run,
     run,
 )
+from meristem.graph.own_settings import own_budget, own_harness, own_plan, own_stop
 
 # The measured-timing snapshot (MERISTEM-RUN-R001.1) every terminal result
 # carries. Only the client clock readings vary between runs.
@@ -119,7 +118,7 @@ def tool_model(tool: str) -> FunctionModel:
 
 
 def plan_of(model, **kw) -> RunPlan:
-    return RunPlan(model=model, steps=kw.pop("steps", ("q",)), **kw)
+    return own_plan(model=model, steps=kw.pop("steps", ("q",)), **kw)
 
 
 # spec: MERISTEM-RUN-R001.2
@@ -206,21 +205,21 @@ async def test_steps_share_one_history_and_emit_events(events):
     ("stop", "budget", "status", "steps"),
     [
         (
-            StopRule(stop_markers=("echo:b",)),
-            RunBudget(),
+            own_stop(stop_markers=("echo:b",)),
+            own_budget(),
             RunStatus.STOPPED_REQUESTED,
             2,
         ),
-        (StopRule(max_steps=1), RunBudget(), RunStatus.COMPLETED, 1),
-        (StopRule(), RunBudget(request_limit=0), RunStatus.STOPPED_BUDGET, 1),
-        (StopRule(), RunBudget(timeout_seconds=0), RunStatus.STOPPED_BUDGET, 1),
+        (own_stop(max_steps=1), own_budget(), RunStatus.COMPLETED, 1),
+        (own_stop(), own_budget(request_limit=0), RunStatus.STOPPED_BUDGET, 1),
+        (own_stop(), own_budget(timeout_seconds=0), RunStatus.STOPPED_BUDGET, 1),
     ],
 )
 async def test_stop_rules_and_budgets_are_enforced(stop, budget, status, steps):
     plan = plan_of(echo_model(), steps=("a", "b", "c"), stop=stop, budget=budget)
     result = await run(support.request(task="t"), plan=plan)
     assert (result.status, result.steps) == (status, steps)
-    if budget != RunBudget():
+    if budget != own_budget():
         assert (result.error or "").startswith("budget:")
 
 
@@ -271,11 +270,10 @@ async def test_granted_tools_without_a_host_fail_closed():
 
 
 async def test_json_response_format_returns_json_text():
-    from meristem.graph import HarnessConfig
 
     plan = plan_of(
         TestModel(custom_output_args={"a": 1}),
-        harness=HarnessConfig(response_format="json"),
+        harness=own_harness(response_format="json"),
     )
     result = await run(support.request(task="t"), plan=plan)
     assert result.output == '{"a": 1}'
@@ -303,7 +301,7 @@ async def test_shared_budget_preserves_failed_handler_exception_and_reserves_onc
         calls.append("called")
         raise original
 
-    budget = SharedBudget(RunBudget(request_limit=2))
+    budget = SharedBudget(own_budget(request_limit=2))
     context = SimpleNamespace(usage=RunUsage())
 
     with pytest.raises(error_type) as caught:
@@ -461,7 +459,7 @@ async def test_attachment_refusal_precedes_model_construction(
             attachments=(BinaryContent(data=parts[0], media_type=parts[1]),),
         ),
         plan=plan_of(
-            "must-not-resolve", input_media_types=media, budget=RunBudget(**budget)
+            "must-not-resolve", input_media_types=media, budget=own_budget(**budget)
         ),
     )
     assert result.status is RunStatus.FAILED
@@ -476,7 +474,7 @@ async def test_attachment_budget_is_aggregate_and_urls_are_not_fetched(events):
     plan = plan_of(
         "must-not-resolve",
         input_media_types=("image/png",),
-        budget=RunBudget(max_attachment_bytes=3),
+        budget=own_budget(max_attachment_bytes=3),
     )
     for parts in [
         (BinaryContent(data=b"xx", media_type="image/png"),) * 2,
@@ -492,7 +490,7 @@ async def test_attachment_budget_is_aggregate_and_urls_are_not_fetched(events):
 @pytest.mark.spec("MERISTEM-RUN-R001.7")
 async def test_zero_initial_usage_preserves_legacy_serial_step_budgets():
     plan = plan_of(
-        echo_model(), steps=("a", "b", "c"), budget=RunBudget(request_limit=1)
+        echo_model(), steps=("a", "b", "c"), budget=own_budget(request_limit=1)
     )
     another = plan_of(echo_model())
     assert plan.initial_usage == RunUsage()
@@ -518,7 +516,7 @@ async def test_initial_usage_is_counted_once_and_reusable(through_port, events):
 
     initial = RunUsage(requests=2, tool_calls=3, input_tokens=11, output_tokens=7)
     original = asdict(initial)
-    budget = RunBudget(request_limit=4, tool_calls_limit=5, total_tokens_limit=30)
+    budget = own_budget(request_limit=4, tool_calls_limit=5, total_tokens_limit=30)
     original_budget = asdict(budget)
     plan = plan_of(
         FunctionModel(reply), steps=("a", "b"), initial_usage=initial, budget=budget
@@ -548,16 +546,16 @@ async def test_initial_usage_is_counted_once_and_reusable(through_port, events):
 @pytest.mark.spec("MERISTEM-RUN-R001.7")
 @pytest.mark.parametrize(
     ("initial", "budget", "elapsed"),
-    [(RunUsage(requests=amount), RunBudget(request_limit=3), 0) for amount in (3, 4)]
+    [(RunUsage(requests=amount), own_budget(request_limit=3), 0) for amount in (3, 4)]
     + [
-        (RunUsage(input_tokens=amount), RunBudget(total_tokens_limit=7), 0)
+        (RunUsage(input_tokens=amount), own_budget(total_tokens_limit=7), 0)
         for amount in (7, 8)
     ]
     + [
-        (RunUsage(tool_calls=limit + 1), RunBudget(tool_calls_limit=limit), 0)
+        (RunUsage(tool_calls=limit + 1), own_budget(tool_calls_limit=limit), 0)
         for limit in (0, 2)
     ]
-    + [(RunUsage(), RunBudget(timeout_seconds=5), elapsed) for elapsed in (5, 6)],
+    + [(RunUsage(), own_budget(timeout_seconds=5), elapsed) for elapsed in (5, 6)],
 )
 async def test_exhausted_initial_usage_refuses_before_any_binding(
     initial, budget, elapsed, events
@@ -622,7 +620,7 @@ async def test_exact_initial_tool_limit_allows_only_model_work(
             steps=("a", "b"),
             toolsets=(toolset,),
             initial_usage=initial,
-            budget=RunBudget(tool_calls_limit=limit),
+            budget=own_budget(tool_calls_limit=limit),
         ),
     )
     calls = 1 if attempt_tool else 2
@@ -691,10 +689,10 @@ async def test_invalid_initial_elapsed_fails_before_model_resolution(elapsed, ev
 @pytest.mark.parametrize(
     ("initial", "budget", "elapsed", "calls", "tokens"),
     [
-        (RunUsage(requests=1), RunBudget(request_limit=3), 0, 2, 4),
-        (RunUsage(input_tokens=3), RunBudget(total_tokens_limit=5), 0, 1, 5),
-        (RunUsage(), RunBudget(request_limit=1), 0.5, 1, 2),
-        (RunUsage(), RunBudget(total_tokens_limit=2), 0.5, 1, 2),
+        (RunUsage(requests=1), own_budget(request_limit=3), 0, 2, 4),
+        (RunUsage(input_tokens=3), own_budget(total_tokens_limit=5), 0, 1, 5),
+        (RunUsage(), own_budget(request_limit=1), 0.5, 1, 2),
+        (RunUsage(), own_budget(total_tokens_limit=2), 0.5, 1, 2),
     ],
 )
 async def test_initial_usage_shares_remaining_limits_across_serial_steps(
@@ -742,7 +740,7 @@ async def test_initial_tool_usage_is_shared_across_serial_steps(events):
             steps=("a", "b"),
             toolsets=(toolset,),
             initial_usage=RunUsage(tool_calls=1),
-            budget=RunBudget(tool_calls_limit=2),
+            budget=own_budget(tool_calls_limit=2),
         ),
     )
     assert result.status is RunStatus.STOPPED_BUDGET and effects == ["effect"]
@@ -838,7 +836,7 @@ async def test_initial_elapsed_reduces_timeout_without_changing_received_budget(
         return timeout_factory(None)
 
     monkeypatch.setattr(asyncio, "timeout", capture_timeout)
-    budget = RunBudget(timeout_seconds=10)
+    budget = own_budget(timeout_seconds=10)
     plan = plan_of(echo_model(), budget=budget, initial_elapsed_seconds=2.5)
     result = await run(support.request(task="t"), plan=plan)
     assert result.status is RunStatus.COMPLETED and delays == [7.5]
@@ -1813,8 +1811,8 @@ async def test_executor_keeps_successful_and_stopped_return_contract(kind, event
     plan = plan_of(
         TestModel(custom_output_text="ok"),
         initial_usage=RunUsage(requests=2, input_tokens=3),
-        stop=StopRule(stop_markers=("ok",)) if kind == "stop_marker" else StopRule(),
-        budget=RunBudget(request_limit=2) if kind == "budget" else RunBudget(),
+        stop=own_stop(stop_markers=("ok",)) if kind == "stop_marker" else own_stop(),
+        budget=own_budget(request_limit=2) if kind == "budget" else own_budget(),
     )
     support.register_run_decision_provider(lambda request: plan)
     result = await AgentRunExecutor(ports=support.PORTS).execute_agent(
@@ -1971,7 +1969,7 @@ async def test_terminal_observer_preserves_host_mapping_tools_and_privacy(
 
     def decide(value):
         received.append(value)
-        return RunPlan(
+        return own_plan(
             model=FunctionModel(stream_function=stream),
             steps=(value.task,),
             toolsets=(tools,),
@@ -2020,10 +2018,10 @@ async def test_terminal_observer_keeps_failure_cancel_and_budget(
         raise RuntimeError("secret observer detail")
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=(request.task,),
-            budget=RunBudget(request_limit=0 if outcome == "budget" else 2),
+            budget=own_budget(request_limit=0 if outcome == "budget" else 2),
         )
     )
     request = support.request(task="inspect")
@@ -2067,7 +2065,7 @@ async def test_native_executor_observers_are_per_invocation():
         yield label
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=(request.task,),
         )
@@ -2092,7 +2090,7 @@ async def test_live_shared_budget_charges_parent_and_child_once():
     from meristem.graph import LiveSharedBudget
 
     calls: list[int] = []
-    budget = RunBudget(request_limit=1)
+    budget = own_budget(request_limit=1)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(echo_model(calls), budget=budget)
     first = await run(
@@ -2111,9 +2109,9 @@ async def test_live_shared_budget_refuses_changed_plan_and_closed_scope():
     from meristem.graph import LiveSharedBudget
 
     calls: list[int] = []
-    budget = RunBudget(request_limit=2)
+    budget = own_budget(request_limit=2)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
-    widened = plan_of(echo_model(calls), budget=RunBudget(request_limit=3))
+    widened = plan_of(echo_model(calls), budget=own_budget(request_limit=3))
     assert (
         await run(support.request(task="child"), plan=widened, shared_execution=shared)
     ).status is RunStatus.FAILED
@@ -2138,7 +2136,7 @@ async def test_live_shared_budget_reserves_before_parallel_child_dispatch():
         await release.wait()
         return ModelResponse(parts=[TextPart("done")])
 
-    budget = RunBudget(request_limit=1)
+    budget = own_budget(request_limit=1)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(FunctionModel(respond), budget=budget)
     parent = asyncio.create_task(
@@ -2159,7 +2157,7 @@ async def test_live_shared_budget_reserves_before_parallel_child_dispatch():
 async def test_live_shared_budget_keeps_run_usage_separate():
     from meristem.graph import LiveSharedBudget
 
-    budget = RunBudget(request_limit=2)
+    budget = own_budget(request_limit=2)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(echo_model(), budget=budget)
     parent = await run(
@@ -2189,7 +2187,7 @@ async def test_live_shared_budget_serializes_finite_token_allowance():
             child_started.set()
 
     support.register_run_event_sink(observe)
-    budget = RunBudget(request_limit=5, total_tokens_limit=1)
+    budget = own_budget(request_limit=5, total_tokens_limit=1)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(FunctionModel(respond), budget=budget)
     parent = asyncio.create_task(
@@ -2235,7 +2233,7 @@ async def test_live_shared_budget_charges_tool_effects_across_runs():
         effects.append("effect")
         return "done"
 
-    budget = RunBudget(request_limit=5, tool_calls_limit=1)
+    budget = own_budget(request_limit=5, tool_calls_limit=1)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(tool_model("effect"), toolsets=(toolset,), budget=budget)
     parent = await run(
@@ -2256,7 +2254,7 @@ async def test_live_shared_budget_refuses_checkpoint_and_seeded_usage():
     from meristem.graph import LiveSharedBudget
 
     calls: list[int] = []
-    budget = RunBudget(request_limit=2)
+    budget = own_budget(request_limit=2)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     seeded = plan_of(
         echo_model(calls), budget=budget, initial_usage=RunUsage(requests=1)
@@ -2285,7 +2283,7 @@ async def test_native_executor_consumes_the_host_shared_budget():
     from meristem.graph import LiveSharedBudget
 
     calls: list[int] = []
-    budget = RunBudget(request_limit=1)
+    budget = own_budget(request_limit=1)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(echo_model(calls), budget=budget)
     executor = AgentRunExecutor(ports=support.PORTS)
@@ -2313,7 +2311,7 @@ async def test_live_shared_budget_keeps_concurrent_child_usage_local():
         await release.wait()
         return ModelResponse(parts=[TextPart("done")])
 
-    budget = RunBudget(request_limit=2)
+    budget = own_budget(request_limit=2)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(FunctionModel(respond), budget=budget)
     executions = [
@@ -2341,7 +2339,7 @@ async def test_live_shared_budget_refuses_unaccounted_plan_provider():
     from meristem.graph import LiveSharedBudget
 
     provider_calls: list[str] = []
-    budget = RunBudget(request_limit=2)
+    budget = own_budget(request_limit=2)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
 
     def provider(_request):
@@ -2359,7 +2357,7 @@ async def test_live_shared_budget_refuses_expired_and_foreign_loop():
     from meristem.graph import LiveSharedBudget
 
     calls: list[int] = []
-    budget = RunBudget(request_limit=2)
+    budget = own_budget(request_limit=2)
     expired = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() - 1)
     plan = plan_of(echo_model(calls), budget=budget)
     assert (
@@ -2393,7 +2391,7 @@ async def test_live_shared_budget_revocation_blocks_a_waiting_child():
             child_started.set()
 
     support.register_run_event_sink(observe)
-    budget = RunBudget(request_limit=5, max_concurrent_requests=1)
+    budget = own_budget(request_limit=5, max_concurrent_requests=1)
     shared = LiveSharedBudget(budget, deadline=asyncio.get_running_loop().time() + 10)
     plan = plan_of(FunctionModel(respond), budget=budget)
     parent = asyncio.create_task(

@@ -11,6 +11,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph import RunPlan, RunStatus, iterate_run, run
+from meristem.graph.own_settings import own_plan
 from meristem.graph.render_receipt import (
     CALL_SITE,
     CurrentRevisions,
@@ -78,7 +79,7 @@ class Transport:
 
 
 def _plan(transport: Transport, check: RenderReceiptCheck | None) -> RunPlan:
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(
             function=transport.respond, stream_function=transport.stream
         ),

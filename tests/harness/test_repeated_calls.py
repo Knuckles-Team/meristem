@@ -19,9 +19,9 @@ from pydantic_ai.tools import Tool
 from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.graph.executor import run
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.graph.state import (
     HarnessConfig,
-    RunPlan,
     RunRequest,
     RunResult,
     RunStatus,
@@ -29,7 +29,7 @@ from meristem.graph.state import (
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R035")
 ENDED = "budget: the same call of look gave the same answer again and again"
-BOUNDS = HarnessConfig(repeated_call_hint=3, repeated_call_end=5)
+BOUNDS = own_harness(repeated_call_hint=3, repeated_call_end=5)
 
 
 class _Run:
@@ -67,7 +67,7 @@ class _Run:
 
     async def work(self, harness: HarnessConfig = BOUNDS) -> RunResult:
         tools = FunctionToolset([Tool(self.look, max_retries=99)])
-        plan = RunPlan(
+        plan = own_plan(
             model=FunctionModel(self._model),
             steps=("task",),
             toolsets=(tools,),
@@ -115,7 +115,7 @@ async def test_a_failed_call_ends_the_count() -> None:
 
 @pytest.mark.asyncio
 async def test_a_bound_of_zero_is_never_met() -> None:
-    silent = HarnessConfig(repeated_call_hint=0, repeated_call_end=0)
+    silent = own_harness(repeated_call_hint=0, repeated_call_end=0)
     works = _Run(lambda _n: {"found": []}, 20)
     assert (await works.work(silent)).status is RunStatus.COMPLETED
     assert works.hinted == []
@@ -123,7 +123,7 @@ async def test_a_bound_of_zero_is_never_met() -> None:
 
 @pytest.mark.asyncio
 async def test_the_end_comes_without_a_hint_too() -> None:
-    no_hint = HarnessConfig(repeated_call_hint=0, repeated_call_end=4)
+    no_hint = own_harness(repeated_call_hint=0, repeated_call_end=4)
     stuck = _Run(lambda _n: {"found": []}, 20)
     assert str((await stuck.work(no_hint)).error).startswith(ENDED)
     assert (stuck.sent, stuck.hinted) == (4, [])

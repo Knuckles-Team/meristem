@@ -11,7 +11,8 @@ from pydantic_ai.models.function import FunctionModel
 
 from meristem import host_ports as hp
 from meristem.graph import RunPlan
-from meristem.graph.state import CodingConfig, HarnessConfig
+from meristem.graph.own_settings import own_harness, own_plan
+from meristem.graph.state import CodingConfig
 from meristem.runtime.events import CmdOutputObservation
 
 
@@ -84,10 +85,10 @@ def tool_plan(tool: str, args: dict, seen: list, config: CodingConfig) -> RunPla
             return ModelResponse(parts=[TextPart("done")])
         return ModelResponse(parts=[program_support.call(tool, args)])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(respond),
         steps=("code",),
-        harness=HarnessConfig(coding=config),
+        harness=own_harness(coding=config),
     )
 
 

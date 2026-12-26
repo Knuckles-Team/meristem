@@ -32,7 +32,7 @@ from meristem.host_ports import (
 )
 
 from .metrics import RunMetrics
-from .run_clock import DEFAULT_MAX_HELD_SECONDS, ToolWork, require_seconds
+from .run_clock import ToolWork, require_seconds
 
 if TYPE_CHECKING:
     from meristem.harness.client_capabilities import ClientToolLimits
@@ -252,15 +252,6 @@ def transition(
     return target
 
 
-#: The own configuration: the settings of a run without a host that decides them.
-DEFAULT_REQUEST_LIMIT = 50
-DEFAULT_TIMEOUT_SECONDS = 600.0
-DEFAULT_MAX_STEPS = 30
-DEFAULT_RETRIES = 1
-#: Below so many candidates the harness cycle abstains.
-DEFAULT_MIN_CANDIDATE_SLOTS = 2
-
-
 class RunPlanUnavailable(RuntimeError):
     """The run has no model: neither the host plan nor the caller named one."""
 
@@ -290,9 +281,12 @@ class RunPlanFailure(Exception):
         self.initial_elapsed_seconds = initial_elapsed_seconds
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class RunBudget:
     """Limits the run loop enforces; it never widens them.
+
+    Each one is written by the host, ``None`` for no limit. One that is left out is
+    refused by its name: a budget has no second value (MERISTEM-RUN-R038).
 
     ``candidate_slots`` is the candidate slot count of the stage
     allocation the run decision carries; the harness evolution cycle
@@ -305,19 +299,19 @@ class RunBudget:
     ``max_open_seconds`` bounds work, waiting and approvals together; ``None`` is no bound.
     """
 
-    request_limit: int | None = DEFAULT_REQUEST_LIMIT
-    tool_calls_limit: int | None = None
-    total_tokens_limit: int | None = None
-    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS
-    max_held_seconds: float = DEFAULT_MAX_HELD_SECONDS
-    max_open_seconds: float | None = None
-    candidate_slots: int | None = None
-    candidate_slots_min: int | None = None
-    max_attachment_bytes: int = 1_048_576
-    max_attachments: int = 8
-    max_concurrent_requests: int = 4
-    image_token_cost: int = 1000
-    history_token_limit: int | None = None
+    request_limit: int | None
+    tool_calls_limit: int | None
+    total_tokens_limit: int | None
+    timeout_seconds: float
+    max_held_seconds: float
+    max_open_seconds: float | None
+    candidate_slots: int | None
+    candidate_slots_min: int | None
+    max_attachment_bytes: int
+    max_attachments: int
+    max_concurrent_requests: int
+    image_token_cost: int
+    history_token_limit: int | None
 
     def __post_init__(self) -> None:
         require_seconds("max_held_seconds", self.max_held_seconds)
@@ -333,7 +327,7 @@ class StopRule:
     after a step whose output contains any marker.
     """
 
-    max_steps: int = DEFAULT_MAX_STEPS
+    max_steps: int
     stop_markers: tuple[str, ...] = ()
 
 
@@ -345,11 +339,23 @@ class ProgramReuseConfig:
     program_graph: str
 
 
-@dataclass(frozen=True)
-class HarnessConfig:
-    """In-run settings the host passes through to the agent framework."""
+@dataclass(frozen=True, slots=True, kw_only=True)
+class RecursionBounds:
+    """What a recursive run may use; the host writes each one."""
 
-    retries: int = DEFAULT_RETRIES
+    max_depth: int
+    preview_chars: int
+    max_slice_chars: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class HarnessConfig:
+    """In-run settings the host passes through to the agent framework.
+
+    A bound that is left out is refused by its name (MERISTEM-RUN-R038).
+    """
+
+    retries: int
     response_format: Literal["text", "json"] = "text"
     model_settings: Mapping[str, Any] = field(default_factory=dict)
     client_tools: tuple[str, ...] = ()
@@ -365,17 +371,19 @@ class HarnessConfig:
     held_output: HeldOutputConfig | None = None
     #: What one answer of a tool, and all of them together, may take in the context of the
     #: model, in characters. The rest is kept for the run (MERISTEM-RUN-R033).
-    tool_answer_chars: int = 24_000
-    tool_history_chars: int = 400_000
+    tool_answer_chars: int
+    tool_history_chars: int
     #: After how many equal calls with equal answers the model is told, and after how many
     #: the run ends; zero means never (MERISTEM-RUN-R035).
-    repeated_call_hint: int = 3
-    repeated_call_end: int = 10
+    repeated_call_hint: int
+    repeated_call_end: int
     #: ``False`` for a run that only writes from what it was given: the harness then adds
     #: no tool of its own, so the model is offered none (MERISTEM-RUN-R034.2).
     own_tools: bool = True
     #: What one program of the run may use (MERISTEM-RUN-R037.4).
-    program: ProgramBounds = field(default_factory=ProgramBounds)
+    program: ProgramBounds
+    #: How deep a recursive run may go and how much it reads at once.
+    recursion: RecursionBounds
 
 
 @dataclass(frozen=True, slots=True)
@@ -544,9 +552,9 @@ class RunPlan:
     steps: tuple[str, ...] = ()
     tool_names: tuple[str, ...] = ()
     toolsets: tuple[Any, ...] = ()
-    budget: RunBudget = field(default_factory=RunBudget)
-    stop: StopRule = field(default_factory=StopRule)
-    harness: HarnessConfig = field(default_factory=HarnessConfig)
+    budget: RunBudget = field(kw_only=True)
+    stop: StopRule = field(kw_only=True)
+    harness: HarnessConfig = field(kw_only=True)
     client_transport: ClientCapabilityTransport | None = field(
         default=None, repr=False, compare=False
     )
@@ -825,41 +833,6 @@ def settings_source(ports: HostPorts) -> Literal["decision", "configuration"]:
     return "configuration" if alone else "decision"
 
 
-def default_run_plan(request: RunRequest, config: Mapping[str, Any]) -> RunPlan:
-    """The fallback plan when no host decision provider is registered.
-
-    * model: ``request.model_id``, else ``config["agent_model"]``; none fails closed;
-    * instructions: the named specialist's prompt, else ``config["system_prompt"]``;
-    * steps: the task alone, prefixed by ``request.context`` when given;
-    * tools: only ``request.allowed_tools`` (bound through the host) plus the
-      toolsets the graph was built with; nothing is discovered;
-    * budget, stop rule and harness: the module defaults above, narrowed by
-      ``request.max_steps`` and ``request.budget_tokens``.
-    """
-    model = request.model_id or config.get("agent_model")
-    if not model:
-        raise RunPlanUnavailable(
-            "no model: register a run decision provider or name agent_model"
-        )
-    specialists = config.get("specialists") or {}
-    instructions = str(
-        specialists.get(request.agent_name) or config.get("system_prompt") or ""
-    )
-    prompt = request.task
-    if request.context:
-        prompt = f"{request.context}\n\n{request.task}"
-    return RunPlan(
-        model=model,
-        instructions=instructions,
-        steps=(prompt,),
-        tool_names=tuple(request.allowed_tools or ()),
-        toolsets=tuple(config.get("toolsets") or ()),
-        budget=RunBudget(total_tokens_limit=request.budget_tokens),
-        stop=StopRule(max_steps=request.max_steps or DEFAULT_MAX_STEPS),
-        harness=HarnessConfig(response_format=request.response_format),
-    )
-
-
 __all__ = [
     "has_tools",
     "BindingUnresolved",
@@ -872,6 +845,7 @@ __all__ = [
     "ProgramReuseConfig",
     "RUN_TERMINAL_VOCAB",
     "RUN_TRANSITION_REFUSED",
+    "RecursionBounds",
     "RefusalReason",
     "RunBudget",
     "RunEvent",
@@ -900,7 +874,6 @@ __all__ = [
     "ToolCallFailed",
     "ToolCallRefused",
     "ToolStep",
-    "default_run_plan",
     "transition",
 ]
 

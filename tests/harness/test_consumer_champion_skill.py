@@ -9,15 +9,16 @@ import pytest
 from pydantic_ai.models.test import TestModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 
 
 async def _run(*, metadata: dict[str, Any], port) -> dict[str, Any]:
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         instructions="baseline instructions",
-        harness=HarnessConfig(consumers=("champion_skill",)),
+        harness=own_harness(consumers=("champion_skill",)),
     )
     support.register_run_decision_provider(lambda request: plan)
     support.register_engine_decision_port(port)
@@ -97,7 +98,7 @@ async def test_champion_refusals_fail_closed() -> None:
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R043.1")
 async def test_consumer_gate_decides_nothing_when_unlisted() -> None:
     port = RecordedEnginePort({"answers": []})
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         instructions="baseline instructions",

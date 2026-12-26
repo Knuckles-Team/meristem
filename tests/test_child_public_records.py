@@ -15,6 +15,7 @@ from meristem.graph.child_public_records import (
     ChildPublicRecordPublisher,
 )
 from meristem.graph.live_events import run_step
+from meristem.graph.own_settings import own_plan
 
 CHILD = ChildIdentity("child-1", "conv-1")
 
@@ -135,7 +136,7 @@ async def test_explicit_summary_and_unbound_run() -> None:
 async def test_run_loop_builds_child_publisher_from_host_child_identity() -> None:
     from contextlib import asynccontextmanager
 
-    from meristem.graph import RunPlan, RunStatus, run
+    from meristem.graph import RunStatus, run
 
     publisher = Publisher()
     effects: list[int] = []
@@ -153,7 +154,7 @@ async def test_run_loop_builds_child_publisher_from_host_child_identity() -> Non
                 run_id="run",
                 metadata={"child_id": "child-1", "conversation_id": "conv-1"},
             ),
-            plan=RunPlan(
+            plan=own_plan(
                 model=agent.model,
                 steps=("go",),
                 toolsets=tuple(agent.toolsets[1:]),
@@ -184,7 +185,7 @@ async def test_run_loop_builds_child_publisher_from_host_child_identity() -> Non
 async def test_run_loop_without_child_identity_keeps_ordinary_projection() -> None:
     from contextlib import asynccontextmanager
 
-    from meristem.graph import RunPlan, run
+    from meristem.graph import run
 
     publisher = Publisher()
 
@@ -199,7 +200,7 @@ async def test_run_loop_without_child_identity_keeps_ordinary_projection() -> No
     try:
         await run(
             support.request(task="go", run_id="run"),
-            plan=RunPlan(model=FunctionModel(stream_function=stream), steps=("go",)),
+            plan=own_plan(model=FunctionModel(stream_function=stream), steps=("go",)),
         )
     finally:
         support.register_durable_run_event_factory(None)

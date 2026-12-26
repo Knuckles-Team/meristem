@@ -9,7 +9,7 @@ from test_text_only import fixture
 
 from meristem.graph import AgentRunExecutor
 from meristem.graph.executor import iterate_run
-from meristem.graph.state import HarnessConfig
+from meristem.graph.own_settings import own_harness
 
 TERMINAL = {"graph_complete", "run_cancelled", "error"}
 
@@ -65,7 +65,7 @@ async def test_cancel_then_restart_keeps_one_terminal_outcome():
 )
 async def test_output_cap_is_required_and_finite(settings):
     client, calls, plan = fixture()
-    plan = replace(plan, harness=HarnessConfig(retries=0, model_settings=settings))
+    plan = replace(plan, harness=own_harness(retries=0, model_settings=settings))
     try:
         with pytest.raises(ValueError, match="text-only execution is unavailable"):
             await AgentRunExecutor(ports=support.PORTS).execute_text_only(

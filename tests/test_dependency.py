@@ -19,11 +19,8 @@ from pydantic_ai.usage import RequestUsage, RunUsage
 from meristem import host_ports
 from meristem.graph import (
     DependencyPlan,
-    RunBudget,
-    RunPlan,
     RunStatus,
     RunTask,
-    StopRule,
     ToolStep,
     ToolStepResult,
     execute_graph,
@@ -34,6 +31,7 @@ from meristem.graph.dependency import (
     resolve_tool_bindings,
     validate_dependency_plan,
 )
+from meristem.graph.own_settings import own_budget, own_harness, own_plan, own_stop
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R001.6")
 
@@ -80,7 +78,7 @@ class ControlledModel:
 
 
 def graph_plan(model, capacity=2, **kw):
-    return RunPlan(
+    return own_plan(
         model=model,
         dependency_plan=DependencyPlan(
             tasks=(
@@ -173,7 +171,7 @@ async def test_freed_slot_starts_dependent_before_slow_peer_and_join_waits(
 async def test_active_limit_and_ready_order(capacity):
     names = ("A", "B", "C", "D", "join")
     model = ControlledModel(*names)
-    plan = RunPlan(
+    plan = own_plan(
         model=model.model,
         dependency_plan=DependencyPlan(
             tasks=tuple(RunTask(name, name) for name in names[:-1])
@@ -217,7 +215,7 @@ async def test_failure_stop_and_cancel_drain_siblings_and_block_dependents(
     )
     plan = graph_plan(
         model.model,
-        stop=StopRule(stop_markers=("result:B",) if failure == "stop" else ()),
+        stop=own_stop(stop_markers=("result:B",) if failure == "stop" else ()),
         initial_usage=initial,
     )
     parent = asyncio.create_task(run(support.request(task="t"), plan=plan))
@@ -313,10 +311,10 @@ async def test_invalid_plan_fails_before_model_binding(change, events):
 @pytest.mark.parametrize(
     "change",
     [
-        {"stop": StopRule(max_steps=3)},
+        {"stop": own_stop(max_steps=3)},
         {"steps": ("serial",)},
-        {"budget": RunBudget(request_limit=-1)},
-        {"budget": RunBudget(timeout_seconds=float("nan"))},
+        {"budget": own_budget(request_limit=-1)},
+        {"budget": own_budget(timeout_seconds=float("nan"))},
     ],
 )
 async def test_over_budget_or_ambiguous_plan_fails_before_binding(change, events):
@@ -335,7 +333,7 @@ async def test_shared_request_limit_never_overshoots(limit, events):
         gate.set()
     result = await run(
         support.request(task="t"),
-        plan=graph_plan(model.model, budget=RunBudget(request_limit=limit)),
+        plan=graph_plan(model.model, budget=own_budget(request_limit=limit)),
     )
     assert result.status is RunStatus.STOPPED_BUDGET
     assert len(model.inputs) == limit
@@ -350,7 +348,7 @@ async def test_shared_token_limit_stops_after_reported_usage():
     result = await run(
         support.request(task="t"),
         plan=graph_plan(
-            model.model, capacity=1, budget=RunBudget(total_tokens_limit=3)
+            model.model, capacity=1, budget=own_budget(total_tokens_limit=3)
         ),
     )
     assert result.status is RunStatus.STOPPED_BUDGET
@@ -388,7 +386,7 @@ async def test_tool_reservations_are_shared_across_parallel_children(
         plan=graph_plan(
             FunctionModel(model),
             toolsets=(toolset,),
-            budget=RunBudget(tool_calls_limit=initial_tool_calls + 1),
+            budget=own_budget(tool_calls_limit=initial_tool_calls + 1),
             initial_usage=RunUsage(tool_calls=initial_tool_calls),
         ),
     )
@@ -434,7 +432,7 @@ async def test_host_scope_stays_live_until_children_are_drained(mode, events):
     try:
         plan = graph_plan(
             FunctionModel(model),
-            budget=RunBudget(timeout_seconds=0 if mode == "timeout" else 600),
+            budget=own_budget(timeout_seconds=0 if mode == "timeout" else 600),
         )
         parent = asyncio.create_task(run(support.request(task="t"), plan=plan))
         if mode == "cancel":
@@ -474,14 +472,14 @@ async def test_independent_runs_do_not_share_budget_or_task_state():
         return ModelResponse(parts=[TextPart("ok")])
 
     plans = [
-        RunPlan(
+        own_plan(
             model=FunctionModel(reply),
             dependency_plan=DependencyPlan(
                 tasks=(RunTask("task", "task"),),
                 output_task_id="task",
                 max_concurrency=1,
             ),
-            budget=RunBudget(request_limit=1),
+            budget=own_budget(request_limit=1),
         )
         for _ in range(2)
     ]
@@ -548,7 +546,7 @@ async def test_reported_fallback_tokens_are_not_lost_from_shared_budget():
     result = await run(
         support.request(task="t"),
         plan=graph_plan(
-            FunctionModel(model), capacity=1, budget=RunBudget(total_tokens_limit=3)
+            FunctionModel(model), capacity=1, budget=own_budget(total_tokens_limit=3)
         ),
     )
     assert result.status is RunStatus.STOPPED_BUDGET
@@ -603,7 +601,7 @@ async def test_model_request_cap_can_be_lower_than_active_task_cap():
         gate.set()
     result = await run(
         support.request(task="t"),
-        plan=graph_plan(model.model, budget=RunBudget(max_concurrent_requests=1)),
+        plan=graph_plan(model.model, budget=own_budget(max_concurrent_requests=1)),
     )
     assert result.status is RunStatus.COMPLETED and model.peak == 1
 
@@ -615,7 +613,6 @@ async def test_model_request_cap_can_be_lower_than_active_task_cap():
 async def test_output_validation_retries_share_request_reservations(
     request_limit, expected
 ):
-    from meristem.graph import HarnessConfig
 
     calls = 0
 
@@ -631,14 +628,14 @@ async def test_output_validation_retries_share_request_reservations(
             ]
         )
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         dependency_plan=DependencyPlan(
             tasks=(RunTask("task", "task"),),
             output_task_id="task",
         ),
-        budget=RunBudget(request_limit=request_limit),
-        harness=HarnessConfig(response_format="json", retries=1),
+        budget=own_budget(request_limit=request_limit),
+        harness=own_harness(response_format="json", retries=1),
     )
     result = await run(support.request(task="t"), plan=plan)
     assert result.status == expected
@@ -646,7 +643,7 @@ async def test_output_validation_retries_share_request_reservations(
 
 
 def _tool_plan(model, tasks, *, output_task_id, capacity=1, **kwargs):
-    return RunPlan(
+    return own_plan(
         model=model,
         dependency_plan=DependencyPlan(
             tasks=tuple(tasks),
@@ -944,7 +941,7 @@ async def test_tool_step_budget_zero_refuses_before_caller(events):
         FunctionModel(model),
         (RunTask("tool", call=ToolStep("server", "action", {})),),
         output_task_id="tool",
-        budget=RunBudget(tool_calls_limit=0),
+        budget=own_budget(tool_calls_limit=0),
     )
     result = await run(support.request(task="t"), plan=plan)
     assert result.status is RunStatus.STOPPED_BUDGET
@@ -975,7 +972,7 @@ async def test_tool_step_budget_one_allows_one_parallel_call(events):
         ),
         output_task_id="join",
         capacity=2,
-        budget=RunBudget(tool_calls_limit=1),
+        budget=own_budget(tool_calls_limit=1),
     )
     result = await run(support.request(task="t"), plan=plan)
     assert result.status is RunStatus.STOPPED_BUDGET
@@ -1255,7 +1252,7 @@ async def test_tool_deadline_drains_caller_before_terminal_event(monkeypatch):
         ),
         output_task_id="dependent",
         capacity=1,
-        budget=RunBudget(timeout_seconds=600),
+        budget=own_budget(timeout_seconds=600),
     )
     stream = iterate_run(support.request(task="t"), plan=plan)
     try:
@@ -1384,13 +1381,13 @@ async def test_tool_validation_retry_cannot_reset_shared_tool_limit():
     async def model(messages, info):
         return ModelResponse(parts=[program_support.call("retrying", {})])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         dependency_plan=DependencyPlan(
             tasks=(RunTask("task", "task"),),
             output_task_id="task",
         ),
-        budget=RunBudget(tool_calls_limit=1),
+        budget=own_budget(tool_calls_limit=1),
         toolsets=(toolset,),
     )
     result = await run(support.request(task="t"), plan=plan)
@@ -1402,7 +1399,7 @@ async def test_tool_validation_retry_cannot_reset_shared_tool_limit():
 async def test_close_immediately_after_run_started_emits_cancelled(dag):
     events = []
     support.register_run_event_sink(events.append)
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(lambda m, i: ModelResponse(parts=[TextPart("ok")])),
         dependency_plan=DependencyPlan(
             tasks=(RunTask("task", "task"),), output_task_id="task"
@@ -1433,7 +1430,7 @@ async def test_unspecified_parallel_tool_limit_refuses_oversized_batch_before_fa
 
     result = await run(
         support.request(task="t"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(model),
             toolsets=(toolset,),
             dependency_plan=DependencyPlan(
@@ -1473,13 +1470,13 @@ async def test_dependency_deadline_drains_work_while_reader_is_paused(monkeypatc
         finally:
             drained.set()
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         dependency_plan=DependencyPlan(
             tasks=(RunTask("task", "task"),),
             output_task_id="task",
         ),
-        budget=RunBudget(timeout_seconds=600),
+        budget=own_budget(timeout_seconds=600),
     )
     stream = iterate_run(support.request(task="t"), plan=plan)
     try:
@@ -1507,8 +1504,6 @@ async def test_dependency_deadline_drains_work_while_reader_is_paused(monkeypatc
 @pytest.mark.parametrize("stage", ["bind", "publish"])
 async def test_dependency_deadline_includes_scaffold_setup(stage, monkeypatch):
     from contextlib import asynccontextmanager
-
-    from meristem.graph import HarnessConfig
 
     entered, closed = asyncio.Event(), asyncio.Event()
     scopes = []
@@ -1546,14 +1541,14 @@ async def test_dependency_deadline_includes_scaffold_setup(stage, monkeypatch):
     parent = asyncio.create_task(
         run(
             support.request(task="t"),
-            plan=RunPlan(
+            plan=own_plan(
                 model=FunctionModel(model),
                 dependency_plan=DependencyPlan(
                     tasks=(RunTask("task", "task"),),
                     output_task_id="task",
                 ),
-                budget=RunBudget(timeout_seconds=600),
-                harness=HarnessConfig(),
+                budget=own_budget(timeout_seconds=600),
+                harness=own_harness(),
             ),
         )
     )
@@ -1574,11 +1569,15 @@ async def test_dependency_deadline_includes_scaffold_setup(stage, monkeypatch):
 @pytest.mark.parametrize(
     ("initial", "budget", "elapsed"),
     [
-        (RunUsage(requests=3), RunBudget(request_limit=3), 0),
-        (RunUsage(input_tokens=2, output_tokens=3), RunBudget(total_tokens_limit=5), 0),
-        (RunUsage(tool_calls=1), RunBudget(tool_calls_limit=0), 0),
-        (RunUsage(tool_calls=3), RunBudget(tool_calls_limit=2), 0),
-        (RunUsage(), RunBudget(timeout_seconds=5), 5),
+        (RunUsage(requests=3), own_budget(request_limit=3), 0),
+        (
+            RunUsage(input_tokens=2, output_tokens=3),
+            own_budget(total_tokens_limit=5),
+            0,
+        ),
+        (RunUsage(tool_calls=1), own_budget(tool_calls_limit=0), 0),
+        (RunUsage(tool_calls=3), own_budget(tool_calls_limit=2), 0),
+        (RunUsage(), own_budget(timeout_seconds=5), 5),
     ],
 )
 async def test_initial_dependency_budget_refuses_before_binding_or_child_dispatch(
@@ -1642,7 +1641,7 @@ async def test_exact_initial_dependency_tool_limit_allows_only_model_work(
             capacity=1 if attempt_tool else 2,
             toolsets=(toolset,),
             initial_usage=initial,
-            budget=RunBudget(tool_calls_limit=limit),
+            budget=own_budget(tool_calls_limit=limit),
         ),
     )
     calls = 1 if attempt_tool else 4
@@ -1691,8 +1690,8 @@ async def test_exact_initial_dependency_tool_limit_allows_only_model_work(
 @pytest.mark.parametrize(
     ("initial", "budget", "calls", "tokens"),
     [
-        (RunUsage(requests=1), RunBudget(request_limit=4), 3, 6),
-        (RunUsage(input_tokens=3), RunBudget(total_tokens_limit=5), 1, 5),
+        (RunUsage(requests=1), own_budget(request_limit=4), 3, 6),
+        (RunUsage(input_tokens=3), own_budget(total_tokens_limit=5), 1, 5),
     ],
 )
 async def test_initial_dependency_usage_leaves_only_the_aggregate_remainder(
@@ -1763,7 +1762,7 @@ async def test_received_dependency_plan_is_published_with_task_progress():
 
     result = await run(
         support.request(task="t"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(model),
             dependency_plan=DependencyPlan(
                 tasks=(RunTask("a", "first\nmore"), RunTask("b", "second", ("a",))),
@@ -1797,7 +1796,7 @@ async def test_run_without_a_plan_publishes_the_explicit_no_plan_state():
     support.register_scaffold_publication_factory(scope)
     result = await run(
         support.request(task="t"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(lambda m, i: ModelResponse(parts=[TextPart("ok")])),
             steps=("t",),
         ),

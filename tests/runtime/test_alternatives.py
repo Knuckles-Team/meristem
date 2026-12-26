@@ -22,8 +22,9 @@ from meristem.core.alternatives import (
     declaration,
 )
 from meristem.core.fault_codes import CONDITION_KINDS, FAULT_KINDS, KINDS
-from meristem.graph import RunPlan, RunRequest, run
+from meristem.graph import RunRequest, run
 from meristem.graph.checkpoint import CheckpointUnavailable, RunCheckpoint
+from meristem.graph.own_settings import own_plan
 from meristem.graph.run_clock import RunOverdue
 from meristem.graph.state import GraphState, RunStatus
 from meristem.host_ports import HostPorts, PartUnavailable
@@ -89,7 +90,7 @@ def _checkpoint(*declared: Alternative) -> RunCheckpoint:
     state.status = RunStatus.RUNNING
     state.outputs = ["a"]
     state.ways = Ways.of(declared)
-    plan = RunPlan(model="m", steps=("q",))
+    plan = own_plan(model="m", steps=("q",))
     checkpoint = RunCheckpoint(Port(), state, plan)  # type: ignore[arg-type]
     checkpoint.history = [ModelResponse(parts=[TextPart("a")])]
     return checkpoint
@@ -234,7 +235,7 @@ async def test_a_host_declaration_over_a_refusal_ends_the_run_at_its_start() -> 
         asked.append(1)
         return ModelResponse(parts=[TextPart("done")])
 
-    plan = RunPlan(model=FunctionModel(model), steps=("q",))
+    plan = own_plan(model=FunctionModel(model), steps=("q",))
     result = await run(
         RunRequest(task="q", ports=HostPorts(alternatives=Host())), plan=plan
     )
@@ -343,7 +344,7 @@ async def test_the_result_and_the_model_name_the_loss() -> None:
         RunRequest(
             task="q", ports=HostPorts(ecosystem_look=away, ecosystem_brief=brief)
         ),
-        plan=RunPlan(model=FunctionModel(model), steps=("q",)),
+        plan=own_plan(model=FunctionModel(model), steps=("q",)),
     )
     assert "failed: STORE_AWAY" in told[0]
     lost = {one["for"]: one for one in result.as_dict()["went_without"]}
@@ -358,6 +359,6 @@ async def test_a_result_without_a_loss_has_no_list() -> None:
     def model(messages: Any, info: Any) -> ModelResponse:
         return ModelResponse(parts=[TextPart("done")])
 
-    plan = RunPlan(model=FunctionModel(model), steps=("q",))
+    plan = own_plan(model=FunctionModel(model), steps=("q",))
     result = await run(RunRequest(task="q", ports=HostPorts()), plan=plan)
     assert "went_without" not in result.as_dict()

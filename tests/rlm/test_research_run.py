@@ -13,11 +13,11 @@ from support.recorded_engine import RecordedEnginePort, params_digest
 
 import meristem.rlm.research_steps as research_steps
 from meristem.graph.budget import SharedBudget
-from meristem.graph.state import RunBudget
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused
-from meristem.rlm import RLMConfig
 from meristem.rlm import runner as rlm_runner
+from meristem.rlm.runner import config_of
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R047.1"
 # spec: MERISTEM-HARNESS-CYCLE-R047.1
@@ -45,8 +45,8 @@ def _env() -> rlm_runner._Env:
     return rlm_runner._Env(
         text="abcd",
         depth=0,
-        config=RLMConfig(),
-        budget=SharedBudget(RunBudget()),
+        config=config_of(own_plan(model=None)),
+        budget=SharedBudget(own_budget()),
         ports=support.PORTS,
     )
 
@@ -111,7 +111,7 @@ async def test_run_stops_when_decide_says_stop():
     result = await rlm_runner.run_rlm(
         "research",
         "abcd",
-        config=RLMConfig(model=FunctionModel(root)),
+        config=config_of(own_plan(model=FunctionModel(root))),
         ports=support.PORTS,
     )
 

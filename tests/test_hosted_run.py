@@ -10,9 +10,8 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
-from meristem.graph import RunBudget, RunPlan
 from meristem.graph.hosted_run import iterate_client_run
-from meristem.graph.state import HarnessConfig
+from meristem.graph.own_settings import own_budget, own_harness, own_plan
 
 
 class Transport:
@@ -42,10 +41,10 @@ async def test_public_hosted_run_binds_transport_without_replacing_request(event
             parts=[program_support.call("read_file", {"path": "file"})]
         )
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         steps=("inspect",),
-        harness=HarnessConfig(client_tools=("read_file",)),
+        harness=own_harness(client_tools=("read_file",)),
     )
 
     def resolve(value):
@@ -66,7 +65,7 @@ async def test_public_hosted_run_binds_transport_without_replacing_request(event
 @pytest.mark.spec("MERISTEM-RUN-R001.11")
 async def test_public_hosted_run_rejects_server_tools(server_tools):
     transport = Transport()
-    plan = RunPlan(
+    plan = own_plan(
         model="unused",
         tool_names=("server_tool",) if server_tools == "names" else (),
         toolsets=(FunctionToolset(),) if server_tools == "toolsets" else (),
@@ -121,7 +120,7 @@ async def test_original_request_reaches_history_selection(valid):
 
     support.register_run_history_provider(history)
     support.register_run_decision_provider(
-        lambda value: RunPlan(model=FunctionModel(respond), steps=(value.task,))
+        lambda value: own_plan(model=FunctionModel(respond), steps=(value.task,))
     )
     emitted = await collect(request, Transport())
     assert seen == [request] and seen[0] is request
@@ -147,10 +146,10 @@ async def test_received_budget_is_not_widened():
         return ModelResponse(parts=[TextPart("unexpected")])
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(respond),
             steps=("inspect",),
-            budget=RunBudget(request_limit=0),
+            budget=own_budget(request_limit=0),
         )
     )
     emitted = await collect(support.request("inspect"), Transport())
@@ -160,7 +159,7 @@ async def test_received_budget_is_not_widened():
 
 @pytest.mark.spec("MERISTEM-RUN-R001.11")
 async def test_closing_consumer_closes_delegated_run_before_return(events):
-    support.register_run_decision_provider(lambda request: RunPlan(model="unused"))
+    support.register_run_decision_provider(lambda request: own_plan(model="unused"))
     execution = iterate_client_run(
         support.request("inspect", run_id="closed"), Transport()
     )
@@ -182,7 +181,7 @@ async def test_cancellation_reaches_active_model_and_run_events(events):
             cancelled.set()
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(respond),
             steps=("inspect",),
         )
@@ -211,7 +210,7 @@ async def test_native_stream_text_arrives_before_run_completion(events):
         order.append("native")
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=("inspect",),
         )
@@ -254,10 +253,10 @@ async def test_native_stream_tool_calls_use_same_bound_transport():
         native.append(event)
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=("inspect",),
-            harness=HarnessConfig(client_tools=("read_file",)),
+            harness=own_harness(client_tools=("read_file",)),
         )
     )
     emitted = [
@@ -291,7 +290,7 @@ async def test_native_observer_failure_or_cancel_never_retries(cancel, events):
         raise RuntimeError("private transport failure")
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=("inspect",),
         )
@@ -331,10 +330,10 @@ async def test_native_observer_budget_refuses_before_streaming():
         calls.append("observer")
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=("inspect",),
-            budget=RunBudget(request_limit=0),
+            budget=own_budget(request_limit=0),
         )
     )
     emitted = [
@@ -363,7 +362,7 @@ async def test_native_observer_dependency_plan_refuses_before_model():
         calls.append("observer")
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             dependency_plan=DependencyPlan((RunTask("step", "inspect"),), "step"),
         )
@@ -396,7 +395,7 @@ async def test_private_thinking_stays_out_of_public_run_events(events):
         native.append(event)
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=("inspect",),
         )
@@ -432,10 +431,10 @@ async def test_observer_backpressure_uses_existing_deadline(events):
             cancelled.set()
 
     support.register_run_decision_provider(
-        lambda request: RunPlan(
+        lambda request: own_plan(
             model=FunctionModel(stream_function=stream),
             steps=("inspect",),
-            budget=RunBudget(timeout_seconds=0.05),
+            budget=own_budget(timeout_seconds=0.05),
         )
     )
     emitted = [

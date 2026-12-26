@@ -10,8 +10,9 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from pydantic_ai.usage import RequestUsage
 
-from meristem.graph import RunPlan, RunStatus, run
+from meristem.graph import RunStatus, run
 from meristem.graph.metrics import MAX_REQUEST_SAMPLES, RunMetrics
+from meristem.graph.own_settings import own_plan
 
 
 # spec: MERISTEM-RUN-R001.12
@@ -32,7 +33,7 @@ async def test_actual_model_calls_emit_attributed_counts_and_client_time(events)
 
     result = await run(
         support.request(task="test", run_id="run:metrics"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("one", "two")),
+        plan=own_plan(model=FunctionModel(respond), steps=("one", "two")),
     )
     assert result.status is RunStatus.COMPLETED
     metrics = result.metrics
@@ -63,7 +64,7 @@ async def test_failed_model_call_is_observed_without_invented_usage():
 
     result = await run(
         support.request(task="test"),
-        plan=RunPlan(model=FunctionModel(fail), steps=("one",)),
+        plan=own_plan(model=FunctionModel(fail), steps=("one",)),
     )
     assert result.status is RunStatus.FAILED
     assert result.metrics["observed_model_requests"] == 1
@@ -86,7 +87,7 @@ async def test_invalid_response_counts_do_not_become_metric_values(bad_count):
 
     result = await run(
         support.request(task="test"),
-        plan=RunPlan(model=FunctionModel(respond), steps=("one",)),
+        plan=own_plan(model=FunctionModel(respond), steps=("one",)),
     )
     sample = result.metrics["model_requests"][0]
     assert "input_tokens" not in sample
@@ -108,7 +109,7 @@ async def test_zero_elapsed_is_not_used_as_a_generation_denominator(monkeypatch)
     monkeypatch.setattr(metrics, "perf_counter_ns", lambda: 0)
     result = await run(
         support.request(task="test"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(
                 lambda messages, info: ModelResponse(parts=[TextPart("ok")])
             ),

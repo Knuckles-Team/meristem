@@ -21,7 +21,8 @@ from pydantic_ai.tools import Tool
 from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.graph.executor import run
-from meristem.graph.state import RunPlan, RunRequest, RunResult, RunStatus
+from meristem.graph.own_settings import own_plan
+from meristem.graph.state import RunRequest, RunResult, RunStatus
 from meristem.harness.refused_calls import (
     END_AT,
     HINT_AT,
@@ -62,7 +63,7 @@ class _Run:
 
     async def work(self) -> RunResult:
         tools = FunctionToolset([Tool(self.act, max_retries=99)])
-        plan = RunPlan(
+        plan = own_plan(
             model=FunctionModel(self._model), steps=("task",), toolsets=(tools,)
         )
         return await run(RunRequest(task="task"), plan=plan)

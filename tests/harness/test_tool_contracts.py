@@ -11,12 +11,13 @@ from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph.executor import run
-from meristem.graph.state import RunPlan, RunRequest
+from meristem.graph.own_settings import own_plan
+from meristem.graph.state import RunRequest
 from meristem.harness.client_capabilities import ClientCapabilityToolset
 from meristem.harness.coding_toolset import CodingConfig, CodingToolset
 from meristem.harness.program_tool import ProgramCalls
 from meristem.host_ports import HostPorts
-from meristem.rlm.runner import RLMConfig, run_rlm
+from meristem.rlm.runner import config_of, run_rlm
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R032")
 #: Any one of these says what a value can be.
@@ -64,8 +65,8 @@ async def _offered(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(ProgramCalls, "_run", looked)
 
     ports, answers = HostPorts(), FunctionModel(model)
-    await run(RunRequest(task="t"), plan=RunPlan(model=answers, steps=("t",)))
-    await run_rlm("q", "text", config=RLMConfig(model=answers), ports=ports)
+    await run(RunRequest(task="t"), plan=own_plan(model=answers, steps=("t",)))
+    await run_rlm("q", "text", config=config_of(own_plan(model=answers)), ports=ports)
     coding = CodingConfig(task_run=object())  # any value adds the tool
     for tools in (
         CodingToolset(coding, run_id="r", ports=ports),

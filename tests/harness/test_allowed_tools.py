@@ -8,17 +8,16 @@ from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph import (
     DependencyPlan,
-    HarnessConfig,
-    RunPlan,
     RunStatus,
     RunTask,
     ToolStep,
     run,
 )
+from meristem.graph.own_settings import own_harness, own_plan
 
 
 def _plan(subset):
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(lambda messages, info: pytest.fail("tool-only plan")),
         dependency_plan=DependencyPlan(
             tasks=(RunTask("tool", call=ToolStep("server", "delete_all", {})),),
@@ -26,7 +25,7 @@ def _plan(subset):
             max_concurrency=1,
             plan_id="subset-plan",
         ),
-        harness=HarnessConfig(action_space={"tool_subset": subset}),
+        harness=own_harness(action_space={"tool_subset": subset}),
     )
 
 

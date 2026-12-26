@@ -8,15 +8,16 @@ import ports_support as support
 import pytest
 from pydantic_ai.models.test import TestModel
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R003.1")
 async def test_step_usage_event_carries_cost_and_digest(events):
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
-        harness=HarnessConfig(consumers=("step_usage",)),
+        harness=own_harness(consumers=("step_usage",)),
     )
     support.register_run_decision_provider(lambda request: plan)
     graph, config = create_graph_agent(agent_model="m", ports=support.PORTS)
@@ -41,7 +42,7 @@ async def test_step_usage_event_carries_cost_and_digest(events):
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R003.1")
 async def test_unlisted_consumer_emits_nothing(events):
-    plan = RunPlan(model=TestModel(custom_output_text="done"), steps=("q",))
+    plan = own_plan(model=TestModel(custom_output_text="done"), steps=("q",))
     support.register_run_decision_provider(lambda request: plan)
     graph, config = create_graph_agent(agent_model="m", ports=support.PORTS)
     await execute_graph(graph, config, "q", run_id="r1", ports=support.PORTS)

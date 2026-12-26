@@ -9,7 +9,8 @@ import pytest
 from pydantic_ai.models.test import TestModel
 from support.recorded_engine import RecordedEnginePort
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import plan
 from meristem.harness.run_lifecycle import RunLifecycle
 
@@ -23,11 +24,11 @@ async def _run_with_consumer(
     """Drive one run whose ``on_end`` consumer is ``hook``."""
     lifecycle = RunLifecycle(consumers=consumers)
     lifecycle.add(consumer_name, "on_end", hook)
-    plan_ = RunPlan(
+    plan_ = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         lifecycle=lifecycle,
-        harness=HarnessConfig(consumers=consumers),
+        harness=own_harness(consumers=consumers),
     )
     support.register_run_decision_provider(lambda request: plan_)
     if port is not None:

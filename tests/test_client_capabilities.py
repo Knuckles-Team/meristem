@@ -11,8 +11,9 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from meristem import host_ports
-from meristem.graph import RunPlan, run
-from meristem.graph.state import HarnessConfig, RunBudget, RunStatus
+from meristem.graph import run
+from meristem.graph.own_settings import own_budget, own_harness, own_plan
+from meristem.graph.state import RunStatus
 from meristem.harness.client_capabilities import (
     ClientCapabilityToolset,
     ClientToolLimits,
@@ -88,10 +89,10 @@ async def test_real_run_binds_only_selected_tool(
     tool, params, methods, output, events, tmp_path
 ):
     transport, observed = Transport(), []
-    plan = RunPlan(
+    plan = own_plan(
         model=scripted(tool, params, observed),
         steps=("do it",),
-        harness=HarnessConfig(client_tools=(tool,)),
+        harness=own_harness(client_tools=(tool,)),
         client_transport=transport,
     )
     support.register_run_decision_provider(lambda request: plan)
@@ -184,10 +185,10 @@ def test_invalid_limits(changes):
 
 @pytest.mark.spec("MERISTEM-RUN-R001.11")
 async def test_missing_transport_fails_real_run(events):
-    plan = RunPlan(
+    plan = own_plan(
         model=scripted("read_file", {}, []),
         steps=("q",),
-        harness=HarnessConfig(client_tools=("read_file",)),
+        harness=own_harness(client_tools=("read_file",)),
     )
     support.register_run_decision_provider(lambda request: plan)
     result = await run(support.request(task="q"))
@@ -246,11 +247,11 @@ async def test_the_time_of_a_run_stands_still_while_a_person_is_asked():
         async def permit(self, method, params):
             await asyncio.sleep(0.6)
 
-    plan = RunPlan(
+    plan = own_plan(
         model=scripted("run_command", {"command": "make"}, []),
         steps=("do it",),
-        budget=RunBudget(timeout_seconds=0.3),
-        harness=HarnessConfig(client_tools=("run_command",)),
+        budget=own_budget(timeout_seconds=0.3),
+        harness=own_harness(client_tools=("run_command",)),
         client_transport=Slow(),
     )
     support.register_run_decision_provider(lambda request: plan)

@@ -12,13 +12,14 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import DeltaToolCall, FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
-from meristem.graph import RunPlan, RunStatus, run
+from meristem.graph import RunStatus, run
 from meristem.graph.live_events import (
     LineageBinding,
     LineageIdentityError,
     lineage_relationship,
     run_step,
 )
+from meristem.graph.own_settings import own_plan
 
 
 class Publisher:
@@ -92,7 +93,7 @@ async def test_executor_binds_one_publisher_before_exposing_model_output() -> No
 
     result = await run(
         support.request(task="hello", run_id="run"),
-        plan=RunPlan(model=FunctionModel(stream_function=stream), steps=("hello",)),
+        plan=own_plan(model=FunctionModel(stream_function=stream), steps=("hello",)),
     )
 
     assert result.status is RunStatus.COMPLETED
@@ -131,7 +132,7 @@ async def test_executor_stops_before_tool_effect_on_call_publication_failure() -
     support.register_durable_run_event_factory(scope)
     result = await run(
         support.request(task="do", run_id="run"),
-        plan=RunPlan(
+        plan=own_plan(
             model=FunctionModel(stream_function=stream),
             steps=("do",),
             toolsets=(toolset,),
@@ -153,7 +154,7 @@ async def test_executor_without_host_publisher_keeps_ordinary_path() -> None:
 
     result = await run(
         support.request(task="hello", run_id="run"),
-        plan=RunPlan(model=FunctionModel(ordinary), steps=("hello",)),
+        plan=own_plan(model=FunctionModel(ordinary), steps=("hello",)),
     )
 
     assert result.status is RunStatus.COMPLETED

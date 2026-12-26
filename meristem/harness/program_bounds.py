@@ -12,23 +12,23 @@ PROGRAM_TOOL = "run_code"
 OUTSIDE_PROGRAM = MappingProxyType({"outside_program": True})
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ProgramBounds:
-    """What one program may use. The host sets it for each run."""
+    """What one program may use. The host writes each bound; none has a value here."""
 
     #: Time of work; waiting for a tool or a person does not count.
-    seconds: float = 30.0
-    memory_bytes: int = 128 * 1024 * 1024
+    seconds: float
+    memory_bytes: int
     #: Calls of tools in one program, and how many of them may change something before a
     #: person is asked for more.
-    calls: int = 1_000
-    changes: int = 20
+    calls: int
+    changes: int
     #: The same for all programs of the run and of everything that it started. The host
     #: takes them from its capacity. At one of them the run goes on with what it has.
-    run_reads: int = 1_000
-    run_changes: int = 1_000
-    printed_chars: int = 4_000
+    run_reads: int
+    run_changes: int
+    printed_chars: int
     #: Programs with a fault, one after the other, before the run ends.
-    faults: int = 10
+    faults: int
     #: Layers of the worker that the host demands; a run without one does not start.
-    layers: tuple[str, ...] = ()
+    layers: tuple[str, ...]

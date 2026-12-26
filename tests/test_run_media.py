@@ -13,8 +13,9 @@ from pydantic_ai import BinaryContent
 from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 
-from meristem.graph import RunBudget, RunPlan, RunStatus
+from meristem.graph import RunStatus
 from meristem.graph.executor import iterate_run
+from meristem.graph.own_settings import own_budget, own_plan
 
 PNG = BinaryContent(data=b"\x89PNG-bytes", media_type="image/png")
 SHA = hashlib.sha256(PNG.data).hexdigest()
@@ -26,12 +27,12 @@ def _plan(*, media=("image/png",), fallback="refuse", budget=None, seen=None):
             seen.append(messages[-1].parts[-1].content)
         return ModelResponse(parts=[TextPart("ok")])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(respond),
         steps=("describe",),
         input_media_types=media,
         media_fallback=fallback,
-        budget=budget or RunBudget(),
+        budget=budget or own_budget(),
     )
 
 
@@ -121,14 +122,14 @@ async def test_resolution_by_digest_needs_a_known_digest():
 @pytest.mark.spec("MERISTEM-RUN-R017.4")
 async def test_image_reservation_counts_against_token_limit_and_measured_usage_replaces_it():
     seen: list = []
-    budget = RunBudget(total_tokens_limit=900, image_token_cost=1000)
+    budget = own_budget(total_tokens_limit=900, image_token_cost=1000)
     events = await _events(
         support.request(task="t", attachments=(PNG,)), _plan(budget=budget, seen=seen)
     )
     assert [e["type"] for e in events] == ["error"]
     assert "budget_exceeded" in events[0]["error"] and seen == []
     # Within the limit the estimate is not charged: usage is what the model reports.
-    ok = RunBudget(total_tokens_limit=5000, image_token_cost=1000)
+    ok = own_budget(total_tokens_limit=5000, image_token_cost=1000)
     events = await _events(
         support.request(task="t", attachments=(PNG,)), _plan(budget=ok, seen=seen)
     )
@@ -159,7 +160,7 @@ async def test_restart_resolves_checkpointed_images_by_digest_or_refuses():
 
     def two_steps():
         plan = _plan()
-        return RunPlan(
+        return own_plan(
             model=plan.model, steps=("one", "two"), input_media_types=("image/png",)
         )
 
@@ -191,11 +192,11 @@ def _two_step_plan(limit, requests):
         requests.append(list(messages))
         return ModelResponse(parts=[TextPart("ok")])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(respond),
         steps=("one", "two"),
         input_media_types=("image/png",),
-        budget=RunBudget(history_token_limit=limit, image_token_cost=1000),
+        budget=own_budget(history_token_limit=limit, image_token_cost=1000),
     )
 
 
@@ -231,7 +232,7 @@ async def test_history_keeps_image_parts_and_trimming_emits_media_dropped():
 @pytest.mark.spec("MERISTEM-RUN-R017.5")
 async def test_iterate_run_png_reaches_model_request_end_to_end():
     seen: list = []
-    budget = RunBudget(total_tokens_limit=5000, image_token_cost=1000)
+    budget = own_budget(total_tokens_limit=5000, image_token_cost=1000)
     request = support.request(task="t", attachments=(PNG,))
     events = await _events(request, _plan(budget=budget, seen=seen))
     kinds = [e["type"] for e in events]
@@ -243,7 +244,7 @@ async def test_iterate_run_png_reaches_model_request_end_to_end():
     assert events[-1]["result"]["status"] == "completed"
     # The reservation refuses before any request; the fallback path runs.
     seen.clear()
-    tight = RunBudget(total_tokens_limit=900, image_token_cost=1000)
+    tight = own_budget(total_tokens_limit=900, image_token_cost=1000)
     refused = await _events(request, _plan(budget=tight, seen=seen))
     assert "budget_exceeded" in refused[-1]["error"] and seen == []
     fallback = await _events(

@@ -112,6 +112,11 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/graph/own_settings.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/graph/render_receipt.py",
       "disposition": "keep",
       "owner": "meristem"

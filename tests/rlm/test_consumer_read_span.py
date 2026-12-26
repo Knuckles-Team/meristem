@@ -14,11 +14,11 @@ from support.recorded_engine import RecordedEnginePort, params_digest
 import meristem.rlm.span_reads as span_reads
 from meristem.graph.budget import SharedBudget
 from meristem.graph.live_events import LineageBinding
-from meristem.graph.state import RunBudget
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused
-from meristem.rlm import RLMConfig
 from meristem.rlm import runner as rlm_runner
+from meristem.rlm.runner import config_of
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R037.1"
 # spec: MERISTEM-HARNESS-CYCLE-R037.1
@@ -56,8 +56,8 @@ def _env(toc_digest: str | None = "toc-d") -> rlm_runner._Env:
     return rlm_runner._Env(
         text="",
         depth=0,
-        config=RLMConfig(),
-        budget=SharedBudget(RunBudget()),
+        config=config_of(own_plan(model=None)),
+        budget=SharedBudget(own_budget()),
         ports=support.PORTS,
         toc_digest=toc_digest,
     )
@@ -129,7 +129,7 @@ async def test_reads_use_read_span_with_digest(events):
 
     result = await rlm_runner.run_rlm(
         "read",
-        config=RLMConfig(model=FunctionModel(root)),
+        config=config_of(own_plan(model=FunctionModel(root))),
         document={"document_id": "doc-1", "revision": "r1", "toc_digest": "toc-d"},
         lineage=LineageBinding("run", "root", "root"),
         ports=support.PORTS,
@@ -199,7 +199,7 @@ async def test_read_without_toc_digest_refuses():
 
     result = await rlm_runner.run_rlm(
         "read",
-        config=RLMConfig(model=FunctionModel(root)),
+        config=config_of(own_plan(model=FunctionModel(root))),
         document={"document_id": "doc-1", "revision": "r1"},
         ports=support.PORTS,
     )

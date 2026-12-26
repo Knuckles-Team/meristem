@@ -11,12 +11,12 @@ from pydantic_ai.models.function import FunctionModel
 
 from meristem.graph import (
     DependencyPlan,
-    HarnessConfig,
     RunPlan,
     RunTask,
     ToolStep,
     execute_graph,
 )
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.host_ports import ToolStepResult
 
 
@@ -28,10 +28,10 @@ def text_plan(consumers, prompts=None, **harness) -> RunPlan:
             prompts.append(messages[-1].parts[-1].content)
         return ModelResponse(parts=[TextPart("reply")])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(respond),
         steps=("question",),
-        harness=HarnessConfig(consumers=tuple(consumers), **harness),
+        harness=own_harness(consumers=tuple(consumers), **harness),
     )
 
 
@@ -49,12 +49,12 @@ def tool_plan(consumers, tools, **harness) -> RunPlan:
     async def never(messages, info):
         return ModelResponse(parts=[TextPart("unexpected")])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(never),
         dependency_plan=DependencyPlan(
             tasks=tasks, output_task_id=tasks[-1].task_id, plan_id="sha256:plan"
         ),
-        harness=HarnessConfig(consumers=tuple(consumers), **harness),
+        harness=own_harness(consumers=tuple(consumers), **harness),
     )
 
 

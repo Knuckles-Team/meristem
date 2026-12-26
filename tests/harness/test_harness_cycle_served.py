@@ -11,6 +11,7 @@ from support.recorded_engine import UnrecordedEngineCall, params_digest
 
 from meristem import host_ports as hp
 from meristem.graph.harness_cycle import ContrastAnswer, HarnessCandidate, persist
+from meristem.graph.own_settings import own_budget, own_plan
 from meristem.harness.run_lifecycle import ConsumerRefused
 
 
@@ -123,7 +124,6 @@ async def test_cycle_double_shows_lesson_to_next_propose(tmp_path) -> None:
     from pydantic_ai.models.function import FunctionModel
 
     import meristem.graph.harness_cycle as cycle
-    from meristem.graph import RunBudget, RunPlan
     from meristem.graph.harness_cycle import (
         conditions_digest,
         drive_cycle_tick,
@@ -140,10 +140,10 @@ async def test_cycle_double_shows_lesson_to_next_propose(tmp_path) -> None:
         run_id="task-1",
         metadata={"harness_seed": "seed-1", "harness_current_version_ref": "v-0"},
     )
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         steps=("classify",),
-        budget=RunBudget(candidate_slots=2),
+        budget=own_budget(candidate_slots=2),
     )
     # One recorded engine answer per call: the contrast adoption, sent
     # with the trace references the engine measures from.
@@ -312,14 +312,13 @@ async def test_host_registration_and_tick_trigger() -> None:
     registered cycle provider drives one tick, and every probe run
     carries the harness_probe metadata without starting a tick of its
     own."""
-    from meristem.graph import RunBudget, RunPlan
     from meristem.graph.harness_cycle import drive_cycle_tick, run_cycle_tick
 
     # Without a registered provider the tick fails closed: no run drives it.
     with pytest.raises(RuntimeError, match="arbora"):
         await drive_cycle_tick(
             support.request(task="classify"),
-            RunPlan(model="m-1"),
+            own_plan(model="m-1"),
             task_class="classification",
             graph=object(),
         )
@@ -351,7 +350,7 @@ async def test_host_registration_and_tick_trigger() -> None:
     )
     outcome = await drive_cycle_tick(
         request,
-        RunPlan(model="m-1", budget=RunBudget(candidate_slots=2)),
+        own_plan(model="m-1", budget=own_budget(candidate_slots=2)),
         task_class="classification",
         graph=object(),
     )

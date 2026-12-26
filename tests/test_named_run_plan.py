@@ -11,7 +11,8 @@ from __future__ import annotations
 import pytest
 
 from meristem.graph.executor import resolve_plan
-from meristem.graph.state import RunPlan, RunPlanUnavailable, RunRequest
+from meristem.graph.own_settings import own_plan
+from meristem.graph.state import RunPlanUnavailable, RunRequest
 from meristem.host_ports import HostPorts
 
 CONFIG = {"agent_model": "test-model"}
@@ -21,7 +22,7 @@ NAMED = {"run_plan": "talk-to-the-planet"}
 @pytest.mark.spec("MERISTEM-RUN-R019")
 async def test_a_named_plan_is_the_hosts_decision() -> None:
     # The host's decision provider answers the named plan; it is applied as is.
-    decided = RunPlan(model="host-model", steps=("host",), tool_names=("host.tool",))
+    decided = own_plan(model="host-model", steps=("host",), tool_names=("host.tool",))
     host = HostPorts(decide=lambda request: decided)
     hosted = await resolve_plan(
         RunRequest(task="x", metadata=NAMED, ports=host), CONFIG

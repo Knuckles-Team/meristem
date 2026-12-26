@@ -13,8 +13,8 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
-from meristem.graph import RunPlan, RunRequest, iterate_run, run
-from meristem.graph.state import HarnessConfig
+from meristem.graph import RunRequest, iterate_run, run
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import opening
 from meristem.harness.program_helpers import HELPER_TEXT
 from meristem.host_ports import (
@@ -95,7 +95,7 @@ async def ran(ports: HostPorts, **plan: Any) -> tuple[list[Any], dict[str, Any]]
     request = RunRequest(task="who?", ports=ports)
     events = {
         event["type"]: event
-        async for event in iterate_run(request, plan=RunPlan(**{**fields, **plan}))
+        async for event in iterate_run(request, plan=own_plan(**{**fields, **plan}))
     }
     assert events["graph_complete"]["status"] == "completed", events
     return seen, events
@@ -173,7 +173,7 @@ async def test_a_fault_that_nothing_covers_ends_the_run_by_name(port: str) -> No
     bound = {**BOUND, "run_memory": Memory()}
     bound[port] = memory if port == "run_memory" else buggy
     seen: list[Any] = []
-    plan = RunPlan(model=recording(seen), steps=("who?",))
+    plan = own_plan(model=recording(seen), steps=("who?",))
     result = await run(RunRequest(task="who?", ports=HostPorts(**bound)), plan=plan)
     assert (result.status.value, seen) == ("failed", [])
     assert result.error == f"OpeningFailed: {port}: OSError"
@@ -189,7 +189,7 @@ async def test_a_run_without_a_host_names_what_it_lacks_and_works() -> None:
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R107.3")
 async def test_a_run_that_only_writes_gets_the_memory_alone() -> None:
-    writes = replace(HarnessConfig(), own_tools=False)
+    writes = replace(own_harness(), own_tools=False)
     ports = HostPorts(**BOUND, run_memory=Memory())
     [(instructions, told, tools)], events = await ran(ports, harness=writes)
     assert (instructions, tools) == ("You help.", [])

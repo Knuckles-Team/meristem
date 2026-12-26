@@ -9,7 +9,8 @@ from pydantic_ai.models.function import FunctionModel
 from support.journey import bind_caller, execute
 from support.recorded_engine import RecordedEnginePort
 
-from meristem.graph import DependencyPlan, HarnessConfig, RunPlan, RunTask, ToolStep
+from meristem.graph import DependencyPlan, RunPlan, RunTask, ToolStep
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness.span_export import build_spans
 from meristem.host_ports import EngineAnswer
 
@@ -41,12 +42,12 @@ def parent_with_two_children() -> RunPlan:
             call=ToolStep("srv", "fetch_doc", {}),
         ),
     )
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(child),
         dependency_plan=DependencyPlan(
             tasks=tasks, output_task_id="fetch", plan_id="sha256:plan"
         ),
-        harness=HarnessConfig(consumers=("span_export",)),
+        harness=own_harness(consumers=("span_export",)),
     )
 
 

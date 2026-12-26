@@ -94,7 +94,7 @@ TTFT are absent unless a future adapter measures and identifies them explicitly.
 
 ## Received dependency plans
 
-A host can pass `RunPlan(dependency_plan=DependencyPlan(...))` to the same
+A host can pass a `RunPlan` with `dependency_plan=DependencyPlan(...)` to the same
 `run` or `iterate_run` entry point. Do not also set serial `steps`.
 `DependencyPlan` contains ordered `RunTask(task_id, prompt, depends_on)` values,
 an `output_task_id`, a `max_concurrency` task cap and an optional `plan_id`.
@@ -137,10 +137,11 @@ partial answer or add the counters again. Successful and stopped returns,
 cancellation, and empty unreported ledgers keep their existing behavior.
 
 Request and tool reservations are shared across tasks and validation retries.
-An unspecified parallel tool limit uses a finite fallback of fifty calls.
+A host writes each limit; `None` is no limit, and a limit that is left out is refused
+by its name. `own_budget` holds the values of the own configuration: fifty tool calls.
 Token limits use reported usage, including fallback attempts. In-flight token
 use is not known in advance. `RunBudget.max_concurrent_requests` also caps
-model requests (fallback: four); the task cap can be lower. On cancellation,
+model requests (own configuration: four); the task cap can be lower. On cancellation,
 Meristem drains child coroutines before invoking host-scope exit. Hosts own the
 cancellation safety of their asynchronous scope exits; repeated cancellation
 can interrupt that host cleanup. Host tools also own external work that cannot
@@ -148,7 +149,7 @@ stop with their coroutine. No elapsed cleanup bound is promised for handlers
 that do not cooperate.
 
 `RLMConfig.max_concurrent_requests` and `tool_calls_limit` bound recursive
-model calls and tool fan-out (fallbacks: four and fifty). A parent releases its
+model calls and tool fan-out (own configuration: four and fifty). A parent releases its
 model-request slot before waiting for a child, including at capacity one.
 The parent model still chooses its next tool batch after the current batch
 returns. That model-choice boundary is not a declared dependency DAG.

@@ -9,12 +9,13 @@ import pytest
 from support.recorded_engine import RecordedEnginePort, params_digest
 
 import meristem.graph.harness_cycle as cycle
-from meristem.graph import HarnessConfig, RunBudget, RunPlan
+from meristem.graph import RunPlan
 from meristem.graph.harness_cycle import (
     STAGE_ALLOCATION_KIND,
     STAGES,
     run_cycle_tick,
 )
+from meristem.graph.own_settings import own_budget, own_harness, own_plan
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused
 
@@ -28,10 +29,10 @@ def _request():
 
 
 def _plan(consumers: tuple[str, ...] = ()) -> RunPlan:
-    return RunPlan(
+    return own_plan(
         model="m-run",
-        budget=RunBudget(candidate_slots=2),
-        harness=HarnessConfig(consumers=consumers),
+        budget=own_budget(candidate_slots=2),
+        harness=own_harness(consumers=consumers),
     )
 
 

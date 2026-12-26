@@ -18,8 +18,8 @@ from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.core import program_worker
 from meristem.graph.executor import run
-from meristem.graph.state import HarnessConfig, RunPlan, RunRequest, RunStatus
-from meristem.harness.program_bounds import ProgramBounds
+from meristem.graph.own_settings import own_harness, own_plan, own_program
+from meristem.graph.state import RunRequest, RunStatus
 
 pytestmark = pytest.mark.spec("MERISTEM-RUN-R037.1")
 linux = sys.platform.startswith("linux")
@@ -39,11 +39,11 @@ async def _run(called: list[str], **bounds: Any) -> tuple[Any, int]:
         part = program_support.call("touch") if asked == 1 else TextPart("done")
         return ModelResponse(parts=[part])
 
-    plan = RunPlan(
+    plan = own_plan(
         model=FunctionModel(model),
         steps=("go",),
         toolsets=(FunctionToolset([touch]),),
-        harness=HarnessConfig(program=ProgramBounds(**bounds)),
+        harness=own_harness(program=own_program(**bounds)),
     )
     return await run(RunRequest(task="go"), plan=plan), asked
 

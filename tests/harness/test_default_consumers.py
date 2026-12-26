@@ -14,7 +14,8 @@ from pydantic_ai.models.function import FunctionModel
 from support.recorded_engine import RecordedEnginePort
 
 from meristem import host_ports
-from meristem.graph import HarnessConfig, RunPlan, RunStatus, run
+from meristem.graph import RunStatus, run
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import search_state as ss
 from meristem.harness.replay import step_digest
 
@@ -32,10 +33,10 @@ def _plan(consumers, prompts=None):
             prompts.append(messages[-1].parts[-1].content)
         return ModelResponse(parts=[TextPart("reply")])
 
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(respond),
         steps=("question",),
-        harness=HarnessConfig(consumers=tuple(consumers)),
+        harness=own_harness(consumers=tuple(consumers)),
     )
 
 

@@ -7,7 +7,8 @@ import pytest
 from pydantic_ai.models.test import TestModel
 from support.recorded_engine import RecordedEnginePort, params_digest
 
-from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
+from meristem.graph import create_graph_agent, execute_graph
+from meristem.graph.own_settings import own_harness, own_plan
 from meristem.harness import rules, run_lifecycle
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R008.1"
@@ -17,11 +18,11 @@ SPEC = "MERISTEM-HARNESS-CYCLE-R008.1"
 async def _run_on_start(hook, *, port: RecordedEnginePort | None) -> dict:
     lifecycle = run_lifecycle.RunLifecycle(consumers=("rule_read",))
     lifecycle.add("rule_read", "on_start", hook)
-    plan = RunPlan(
+    plan = own_plan(
         model=TestModel(custom_output_text="done"),
         steps=("q",),
         lifecycle=lifecycle,
-        harness=HarnessConfig(consumers=("rule_read",)),
+        harness=own_harness(consumers=("rule_read",)),
     )
     support.register_run_decision_provider(lambda request: plan)
     if port is not None:

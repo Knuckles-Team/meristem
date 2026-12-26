@@ -22,8 +22,6 @@ from pydantic_ai.toolsets import FunctionToolset
 
 from meristem.graph import (
     DependencyPlan,
-    HarnessConfig,
-    RunBudget,
     RunPlan,
     RunStatus,
     RunTask,
@@ -33,6 +31,7 @@ from meristem.graph import (
     run,
 )
 from meristem.graph.budget import SharedBudget
+from meristem.graph.own_settings import own_budget, own_harness, own_plan
 from meristem.graph.run_clock import RunClock, Wait
 from meristem.host_ports import (
     AgentPin,
@@ -119,7 +118,7 @@ class Model:
 
 
 def plan_of(*tasks: RunTask, slots: int = 1, model: Any = None, **more: Any) -> RunPlan:
-    return RunPlan(
+    return own_plan(
         model=FunctionModel(model or Model(), model_name="scripted"),
         dependency_plan=DependencyPlan(
             tasks=tasks,
@@ -308,7 +307,7 @@ async def test_waiting_agents_hold_neither_a_slot_nor_a_request():
         RunTask("own", "say it"),
         answer(*names, "own"),
         model=answering,
-        budget=RunBudget(max_concurrent_requests=1),
+        budget=own_budget(max_concurrent_requests=1),
     )
     running = asyncio.create_task(started(plan))
     await asyncio.wait_for(asked.wait(), timeout=2)
@@ -328,7 +327,7 @@ async def test_the_use_of_a_child_counts_once_and_ends_the_run_at_its_bound():
     assert (result.usage["requests"], result.usage["total_tokens"]) == (6, 84)
 
     host.steps.clear()
-    bounded = plan_of(*chain, budget=RunBudget(request_limit=4))
+    bounded = plan_of(*chain, budget=own_budget(request_limit=4))
     result = await started(bounded)
     assert result.status is RunStatus.STOPPED_BUDGET
     assert host.started == ["a", "b"]
@@ -403,8 +402,8 @@ def test_a_bound_of_tool_calls_and_of_tokens_holds_for_children_too():
     from pydantic_ai.usage import RunUsage
 
     for budget, used in (
-        (RunBudget(tool_calls_limit=1), RunUsage(tool_calls=2)),
-        (RunBudget(total_tokens_limit=10), RunUsage(input_tokens=11)),
+        (own_budget(tool_calls_limit=1), RunUsage(tool_calls=2)),
+        (own_budget(total_tokens_limit=10), RunUsage(input_tokens=11)),
     ):
         with pytest.raises(UsageLimitExceeded):
             SharedBudget(budget).add_child(used)
@@ -646,7 +645,7 @@ async def test_the_run_that_writes_the_answer_is_offered_no_tool(
         agent("a"),
         answer("a"),
         model=model,
-        harness=HarnessConfig(own_tools=own_tools),
+        harness=own_harness(own_tools=own_tools),
     )
     # The host decides the plan, as in a served run.
     monkeypatch.setattr(support.PORTS, "decide", lambda _request: plan)

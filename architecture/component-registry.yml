@@ -25,6 +25,7 @@
         "meristem/graph/live_events.py",
         "meristem/graph/media.py",
         "meristem/graph/metrics.py",
+        "meristem/graph/own_settings.py",
         "meristem/graph/render_receipt.py",
         "meristem/graph/run_clock.py",
         "meristem/graph/runner.py",

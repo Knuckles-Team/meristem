@@ -24,13 +24,13 @@ from meristem.graph.checkpoint import (
     CheckpointUnavailable,
     RunCheckpoint,
 )
+from meristem.graph.own_settings import own_plan, own_stop
 from meristem.graph.state import (
     DependencyPlan,
     GraphState,
     RunPlan,
     RunStatus,
     RunTask,
-    StopRule,
     TaskStatus,
 )
 
@@ -67,10 +67,10 @@ class StoredPort:
 
 
 def _serial_plan() -> RunPlan:
-    return RunPlan(
+    return own_plan(
         model="model-x",
         steps=("first", "second"),
-        stop=StopRule(stop_markers=("STOP",)),
+        stop=own_stop(stop_markers=("STOP",)),
     )
 
 
@@ -175,7 +175,7 @@ async def test_restore_refuses_an_unknown_value_with_run_state_unknown() -> None
 
 
 def _dependency_plan() -> RunPlan:
-    return RunPlan(
+    return own_plan(
         model="model-x",
         dependency_plan=DependencyPlan(
             tasks=(

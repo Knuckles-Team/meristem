@@ -7,14 +7,14 @@ from pydantic_ai.usage import RunUsage
 from support.recorded_engine import RecordedEnginePort, params_digest
 
 from meristem.graph import budget
-from meristem.graph.state import RunBudget
+from meristem.graph.own_settings import own_budget
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused
 
 SPEC = "MERISTEM-HARNESS-CYCLE-R071"
 # spec: MERISTEM-HARNESS-CYCLE-R071
 
-BUDGET = RunBudget(
+BUDGET = own_budget(
     request_limit=3,
     tool_calls_limit=None,
     total_tokens_limit=100,
