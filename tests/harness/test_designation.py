@@ -136,10 +136,17 @@ def test_sealed_config_is_applied_and_abstained_parts_take_defaults():
         "t1",
     )
     assert hc.compaction_thresholds(HarnessConfig()) == (0.6, 0.85, 0.3)
-    bad, bad_digest = _sealed(soft_threshold_q32=2**31, hard_threshold_q32=2**31)
+    bad, bad_digest = _sealed(
+        soft_threshold_q32=2**31, hard_threshold_q32=2**31, recent_window_q32=2**30
+    )
     with pytest.raises(ConsumerRefused) as raised:
         hc.apply_harness_config(_plan(), bad, harness_config_digest=bad_digest)
     assert raised.value.code == "harness_config_invalid"
+    # A part that the engine left out is refused and takes no value from the code.
+    left, left_digest = _sealed(soft_threshold_q32=2**30, hard_threshold_q32=2**31)
+    with pytest.raises(ConsumerRefused) as raised:
+        hc.apply_harness_config(_plan(), left, harness_config_digest=left_digest)
+    assert raised.value.code == "ENGINE_DECISION_UNAVAILABLE"
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R015.1.1")

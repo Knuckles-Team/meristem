@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from meristem.core.alternatives import Ways
 from meristem.harness import engine_step
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionPort, ToolStepResult
@@ -21,13 +22,13 @@ def run_success(status: Any) -> bool | None:
 
 
 async def _evaluate(
-    port: EngineDecisionPort | None, body: Mapping[str, Any], run_ref: str
+    port: EngineDecisionPort | None, body: Mapping[str, Any], run_ref: str, ways: Ways
 ) -> str | None:
     """One ``Evaluate`` write; an engine refusal is returned, never raised."""
     try:
         await engine_step.record(port, "Evaluate", body, run_ref=run_ref)
     except ConsumerRefused as refused:
-        return refused.code
+        return ways.not_kept("evaluation", "the evaluation of a decision", refused)
     return None
 
 
@@ -48,6 +49,7 @@ async def report_outcomes(
             port,
             {"record_id": digest, "evaluation_id": evaluation_id, "success": success},
             state.run_id,
+            state.ways,
         )
         trace.append({"evaluation_id": evaluation_id, "refusal_code": refusal})
     return trace
@@ -59,16 +61,18 @@ async def evaluate_tool_outcome(
     *,
     run_id: str,
     task_id: str,
+    ways: Ways,
 ) -> str | None:
     """Evaluate one tool call against its routing record (MERISTEM-HARNESS-CYCLE-R025.1).
 
-    A result without a routing record is skipped. Returns the evaluation id.
+    A result without a routing record is skipped. Returns the evaluation id, or ``None``
+    when nothing was stored; ``ways`` names one that was refused.
     """
     if result.routing_record_digest is None:
         return None
     success = {"ok": True, "failed": False}.get(result.outcome)
     evaluation_id = f"{run_id}:{task_id}"
-    await _evaluate(
+    refusal = await _evaluate(
         port,
         {
             "record_id": result.routing_record_digest,
@@ -76,8 +80,9 @@ async def evaluate_tool_outcome(
             "success": success,
         },
         run_id,
+        ways,
     )
-    return evaluation_id
+    return evaluation_id if refusal is None else None
 
 
 async def record_experience(

@@ -22,6 +22,16 @@
       "owner": "meristem"
     },
     {
+      "path": "meristem/core/alternatives.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
+      "path": "meristem/core/fault_codes.py",
+      "disposition": "keep",
+      "owner": "meristem"
+    },
+    {
       "path": "meristem/core/paths.py",
       "disposition": "keep",
       "owner": "meristem"

@@ -10,7 +10,12 @@ import sys
 
 import pytest
 
-from meristem.runtime import DevWorkspace, LocalWorkspace, create_workspace
+from meristem.runtime import (
+    DevWorkspace,
+    LocalWorkspace,
+    WorkspaceUnavailable,
+    create_workspace,
+)
 from meristem.runtime.bridge import ActionDispatcher
 from meristem.runtime.browser_tier import NullBrowserDriver
 from meristem.runtime.computer_use_tier import NullComputerUseDriver
@@ -159,13 +164,21 @@ async def test_optional_tiers_refuse_without_driver_and_route_with_one(workspace
     assert obs.image_b64 == "abc"
 
 
-def test_create_workspace_falls_back_to_local(monkeypatch):
-    from meristem.runtime import docker_workspace
+@pytest.mark.spec("MERISTEM-RUN-R041")
+def test_a_container_never_becomes_the_host_by_itself(monkeypatch, tmp_path):
+    monkeypatch.setattr("shutil.which", lambda name: name == "podman" and name or None)
 
-    monkeypatch.setattr(
-        docker_workspace.DockerWorkspace, "is_available", lambda self: False
-    )
-    assert create_workspace(prefer_docker=True).backend.name == "local"
+    def silent(*_args, **_more):
+        raise OSError("no daemon")
+
+    monkeypatch.setattr("subprocess.run", silent)
+    with pytest.raises(WorkspaceUnavailable) as refused:
+        create_workspace()
+    assert "docker: not installed" in str(refused.value)
+    assert "podman: did not answer (OSError)" in str(refused.value)
+    assert create_workspace(isolation="host").backend.name == "local"
+    with pytest.raises(ValueError, match="host isolation"):
+        create_workspace(root=str(tmp_path))
 
 
 def test_docker_workspace_host_directory_is_owner_only():

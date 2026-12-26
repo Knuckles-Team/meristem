@@ -19,12 +19,12 @@ Typical use::
 from __future__ import annotations
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from .computer_use_tier import ComputerUseDriver
 
-from .docker_workspace import DockerWorkspace
+from .docker_workspace import DockerWorkspace, WorkspaceUnavailable
 from .local_workspace import LocalWorkspace
 from .provenance import ProvenanceMirror, ProvenanceSink
 from .workspace import DevWorkspace, PolicyGate, WorkspaceBackend
@@ -37,6 +37,7 @@ __all__ = [
     "ProvenanceSink",
     "PolicyGate",
     "WorkspaceBackend",
+    "WorkspaceUnavailable",
     "create_workspace",
 ]
 
@@ -44,26 +45,34 @@ __all__ = [
 def create_workspace(
     run_id: str | None = None,
     *,
-    prefer_docker: bool = True,
+    isolation: Literal["container", "host"] = "container",
     actor: str | None = None,
     policy_gate: PolicyGate | None = None,
     image: str = "python:3.14-slim",
     root: str | None = None,
     computer_use: ComputerUseDriver | None = None,
 ) -> DevWorkspace:
-    """Build a :class:`DevWorkspace`, picking the isolation tier when available.
+    """Build a :class:`DevWorkspace` with the isolation that was asked for.
 
-    Selection mirrors the RLM router's "fastest acceptable tier" idea: prefer Docker isolation
-    when a daemon is reachable, else fall back to the always-available local backend (the
-    zero-infra floor) so the runtime works out-of-the-box.
+    ``host`` runs the commands as this process on this machine, and only it takes a
+    ``root``. Without a container runtime ``container`` never becomes ``host`` by itself.
+
+    Raises:
+        WorkspaceUnavailable: no container runtime answers.
+        ValueError: ``root`` was given for a container.
     """
     rid = run_id or uuid.uuid4().hex
     backend: WorkspaceBackend
-    if prefer_docker and root is None:
-        candidate = DockerWorkspace(run_id=rid, image=image)
-        backend = candidate if candidate.is_available() else LocalWorkspace()
-    else:
+    if isolation == "host":
         backend = LocalWorkspace(root=root)
+    elif root is not None:
+        raise ValueError(
+            "a container has a folder of its own; root needs host isolation"
+        )
+    else:
+        container = DockerWorkspace(run_id=rid, image=image)
+        container.require_runtime()
+        backend = container
     return DevWorkspace(
         backend,
         run_id=rid,

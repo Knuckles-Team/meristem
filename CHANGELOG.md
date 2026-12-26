@@ -12,9 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The programs run in the new worker `meristem-program-worker`, a process with an empty environment. On Linux a filter of system calls closes it, with a rule for files and own namespaces where the host has them. macOS and Windows have no such filter: there the bounds of the interpreter are the wall. `meristem.core.program_worker.missing_layers()` names what a host does not have. `ProgramBounds.layers` lets a host demand layers.
 - The events `tool_call` and `tool_result` of a call inside a program name the call of the program (`parent_tool_call_id`), its number (`seq`) and its `state`.
 - A run under a host whose context is refused ends with that refusal. Before, the text of the refusal went to the model as its context.
+- A run takes a second way only when it is declared (`meristem.core.alternatives`). A declaration names the step, the condition, the loss and the version. A refusal by a right, an approval, a person, a stop or a budget can not be covered, nor can a change with an unknown end or a fault without a listed code. `RunPlan.alternatives` and the port `HostPorts.alternatives` add declarations. The result names what the run went without in `went_without`, and the events `alternative_taken`, `shortcut_taken` and `record_not_kept` name it in the run.
+- A port of the opening raises `PartUnavailable` or `PartRefused` when its part is missing. Any other fault without a listed code now ends the run with `OPENING_FAILED`.
+- `create_workspace` takes `isolation="container"` or `"host"` in the place of `prefer_docker`. Without a container runtime it ends with `WORKSPACE_UNAVAILABLE` and says why. Before, it ran the commands on the host.
+- With a decision provider a missing setting is refused by name. An allocation without `candidate_slots_min` ends the evolution tick, and a sealed configuration without a threshold ends the run. The event `run_started` names the source in `settings`.
 - meristem now depends directly on `pydantic-monty`, the interpreter.
 
 ### Fixed
+- When a stored program ends early, the model reads which call ended it and that the call may have been carried out.
+- An evaluation of a tool that the engine refused is no longer reported as stored.
+- `CmdOutputObservation.cwd_unread` says when the folder after a command could not be read.
 - `update_plan` tells the model what its `items` are: a list of objects with `text` and `status`. Before, the parameter had no description, so a model could try in vain until its run had no requests left. A refused plan names the wrong fields and shows a right call. The refusal stays readable until a plan is accepted.
 - The coding tools describe the fields of an edit and of a prediction in the same way.
 

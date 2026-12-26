@@ -14,6 +14,7 @@ from typing import Any
 
 from pydantic_ai.usage import RunUsage
 
+from meristem.core.alternatives import Alternative
 from meristem.harness.program_calls import InsideCount
 from meristem.host_ports import (
     AgentPin,
@@ -139,6 +140,18 @@ def step_inputs(
         elif task.starts_after == "end":
             inputs[dep] = StepOutput("missing", reason=missing_reason(end))
     return inputs
+
+
+def step_way(task_id: str, dependency: str) -> Alternative:
+    """The declared alternative that ``starts_after: end`` states for one dependency."""
+    return Alternative(
+        id=f"step.{task_id}.{dependency}",
+        stands_for=dependency,
+        label=f"the result of the step {dependency}",
+        when=frozenset({"predecessor_ended"}),
+        loss=frozenset({"complete"}),
+        declared_by="plan",
+    )
 
 
 def prompt_inputs(

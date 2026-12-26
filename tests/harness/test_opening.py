@@ -13,7 +13,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.toolsets import FunctionToolset
 
-from meristem.graph import RunPlan, RunRequest, iterate_run
+from meristem.graph import RunPlan, RunRequest, iterate_run, run
 from meristem.graph.state import HarnessConfig
 from meristem.harness import opening
 from meristem.harness.program_helpers import HELPER_TEXT
@@ -21,6 +21,8 @@ from meristem.host_ports import (
     EcosystemBrief,
     EcosystemLook,
     HostPorts,
+    PartRefused,
+    PartUnavailable,
     Recollection,
     RunEnding,
 )
@@ -59,6 +61,14 @@ async def look(request: Any) -> EcosystemLook:
 
 
 async def broken(_request: Any) -> Any:
+    raise PartUnavailable("STORE_AWAY")
+
+
+async def refused(_request: Any) -> Any:
+    raise PartRefused("SCOPE_REQUIRED")
+
+
+async def buggy(_request: Any) -> Any:
     raise OSError("the store at a secret place is away")
 
 
@@ -124,7 +134,7 @@ async def test_found_text_is_data_that_can_not_end_its_mark() -> None:
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R107.2")
 @pytest.mark.parametrize(
     ("port", "why"),
-    [(None, "not connected"), (broken, "failed: OSError"), (endless, "too late")],
+    [(None, "not connected"), (broken, "failed: STORE_AWAY"), (endless, "too late")],
 )
 async def test_a_port_that_brings_nothing_is_named_and_the_run_goes_on(
     monkeypatch: pytest.MonkeyPatch, port: Any, why: str
@@ -137,7 +147,36 @@ async def test_a_port_that_brings_nothing_is_named_and_the_run_goes_on(
     )
     assert events["run_opened"]["missing"] == {"ecosystem_look": why}
     assert f"the first look into the connected systems ({why})" in told
-    assert "secret place" not in told
+    [lost] = events["graph_complete"]["result"]["went_without"]
+    assert (lost["for"], lost["loss"]) == ("ecosystem_look", ["complete"])
+    assert lost["said"].startswith("without the first look into the connected systems")
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R107.2")
+async def test_a_part_without_a_right_is_told_to_the_model_and_the_person() -> None:
+    ports = HostPorts(
+        ecosystem_brief=brief, ecosystem_look=refused, run_memory=Memory()
+    )
+    [(_, told, _tools)], events = await ran(ports)
+    assert "not allowed: SCOPE_REQUIRED" in told
+    [lost] = events["graph_complete"]["result"]["went_without"]
+    assert lost["code"] == "SCOPE_REQUIRED" and lost["when"] == "refused"
+    assert "you or this agent may not use it" in lost["said"]
+    assert "alternative_taken" not in events
+
+
+@pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R107.2")
+@pytest.mark.parametrize("port", ["ecosystem_brief", "ecosystem_look", "run_memory"])
+async def test_a_fault_that_nothing_covers_ends_the_run_by_name(port: str) -> None:
+    memory = Memory()
+    memory.recall = buggy  # type: ignore[method-assign]
+    bound = {**BOUND, "run_memory": Memory()}
+    bound[port] = memory if port == "run_memory" else buggy
+    seen: list[Any] = []
+    plan = RunPlan(model=recording(seen), steps=("who?",))
+    result = await run(RunRequest(task="who?", ports=HostPorts(**bound)), plan=plan)
+    assert (result.status.value, seen) == ("failed", [])
+    assert result.error == f"OpeningFailed: {port}: OSError"
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R107.2")
@@ -161,10 +200,14 @@ async def test_a_run_that_only_writes_gets_the_memory_alone() -> None:
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R107.4")
 async def test_a_memory_that_fails_at_the_end_changes_no_result() -> None:
     memory = Memory()
-    memory.keep = lambda *_: broken(None)  # type: ignore[method-assign]
+    memory.keep = lambda *_: buggy(None)  # type: ignore[method-assign]
     _seen, events = await ran(HostPorts(run_memory=memory))
     assert events["run_remembered"] == {
         **events["run_remembered"],
         "kept": {},
         "missing": {"run_memory": "failed: OSError"},
     }
+    ended = events["graph_complete"]["result"]
+    assert (ended["status"], ended["output"]) == ("completed", "done")
+    assert [one["when"] for one in ended["went_without"][-1:]] == ["not_kept"]
+    assert "secret place" not in str(events)

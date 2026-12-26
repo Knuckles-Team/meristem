@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import pytest
 
+from meristem.core.alternatives import Ways
 from meristem.harness.run_lifecycle import RunLifecycle
 from meristem.harness.skill_events import SkillEventRecorder, send_engine
 
@@ -76,7 +77,9 @@ async def test_send_engine_reports_engine_and_transport_errors_unavailable(error
     async def send(method, payload):
         raise error(method)
 
-    assert await send_engine(send, "SkillTelemetry", {}) is False
+    ways = Ways()
+    assert await send_engine(send, "SkillTelemetry", {}, ways) is False
+    assert [one["for"] for one in ways.went_without] == ["SkillTelemetry"]
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R091")
@@ -86,4 +89,4 @@ async def test_send_engine_lets_programming_errors_surface(error):
         raise error("bug")
 
     with pytest.raises(error):
-        await send_engine(send, "SkillTelemetry", {})
+        await send_engine(send, "SkillTelemetry", {}, Ways())

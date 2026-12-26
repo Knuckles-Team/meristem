@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal
 from pydantic_ai import BinaryContent
 from pydantic_ai.usage import RunUsage
 
+from meristem.core.alternatives import Alternative, Ways
 from meristem.harness.coding_toolset import CodingConfig
 from meristem.harness.held_item import HeldOutputConfig
 from meristem.harness.program_bounds import ProgramBounds
@@ -251,11 +252,13 @@ def transition(
     return target
 
 
-#: Fallback budgets when the host gives none.
+#: The own configuration: the settings of a run without a host that decides them.
 DEFAULT_REQUEST_LIMIT = 50
 DEFAULT_TIMEOUT_SECONDS = 600.0
 DEFAULT_MAX_STEPS = 30
 DEFAULT_RETRIES = 1
+#: Below so many candidates the harness cycle abstains.
+DEFAULT_MIN_CANDIDATE_SLOTS = 2
 
 
 class RunPlanUnavailable(RuntimeError):
@@ -557,6 +560,8 @@ class RunPlan:
     prompt; the loop validates it before the first model request."""
     study_sources: tuple[Mapping[str, Any], ...] = ()
     skill_transformation: Mapping[str, Any] | None = None
+    #: The alternatives that the workflow or the plan declares.
+    alternatives: tuple[Alternative, ...] = ()
     lifecycle: RunLifecycle | None = None
     """Optional pre-configured run lifecycle the host carries; the loop
     builds the default one from ``harness.consumers`` without it."""
@@ -575,6 +580,8 @@ class GraphState:
     usage: dict[str, int] = field(default_factory=dict)
     #: What the programs of the run called, apart from the calls of the model.
     inside: InsideCount = field(default_factory=InsideCount)
+    #: The declared alternatives of the run, and what it went without (R040).
+    ways: Ways = field(default_factory=Ways)
     error: str | None = None
     scaffold: PlanState | None = None
     metrics: RunMetrics = field(default_factory=RunMetrics)
@@ -654,6 +661,8 @@ class RunResult:
     held_output: Mapping[str, Any] | None = None
     #: ``program_reads`` and ``program_changes``: the calls inside of programs.
     program_calls: Mapping[str, int] = field(default_factory=dict)
+    #: What the run did without, each with its reason in words (R040.2).
+    went_without: tuple[Mapping[str, Any], ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         """The public wire form; the status travels as its enum value."""
@@ -681,6 +690,11 @@ class RunResult:
                 if any(self.program_calls.values())
                 else {}
             ),
+            **(
+                {"went_without": [dict(one) for one in self.went_without]}
+                if self.went_without
+                else {}
+            ),
         }
 
 
@@ -704,6 +718,7 @@ def _result_from_dict(data: Mapping[str, Any]) -> RunResult:
         metrics=dict(data["metrics"]),
         held_output=data.get("held_output"),
         program_calls=dict(data.get("program_calls") or {}),
+        went_without=tuple(data.get("went_without") or ()),
     )
 
 
@@ -798,6 +813,16 @@ class RunFailed(RuntimeError):
         # typed carrier from plain scalar data instead of a mapping proxy.
         state = {key: value for key, value in self.__dict__.items() if key != "_result"}
         return type(self), (_result_from_dict(self.result.as_dict()),), state
+
+
+def settings_source(ports: HostPorts) -> Literal["decision", "configuration"]:
+    """Where the settings of a run come from; it is one source and never a mix (R038).
+
+    A host with a decision provider decides them. Alone, the configuration of this package
+    is the setting, and it replaces nothing.
+    """
+    alone = ports.run_decision_provider() is None
+    return "configuration" if alone else "decision"
 
 
 def default_run_plan(request: RunRequest, config: Mapping[str, Any]) -> RunPlan:

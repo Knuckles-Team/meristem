@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from meristem.core.alternatives import Ways
 from meristem.host_ports import EngineDecisionRefused
 
 #: The closed error codes a skill event may carry.
@@ -57,12 +58,13 @@ async def send_engine(
     send: Callable[[str, Mapping[str, Any]], Awaitable[Any]],
     method: str,
     payload: Mapping[str, Any],
+    ways: Ways,
 ) -> bool:
     """Send one engine call; ``False`` when the pinned engine cannot serve it.
 
     A method the released engine lacks, a refused or forbidden method, an
     unbound port and a transport failure (connection or timeout) all surface
-    as unavailable. The caller counts it and goes on. Any other error,
+    as unavailable: ``ways`` names and counts it, and the caller goes on. Any other error,
     including ``AttributeError`` and ``LookupError``, is a programming error
     and propagates.
     """
@@ -73,7 +75,8 @@ async def send_engine(
         NotImplementedError,
         ConnectionError,
         TimeoutError,
-    ):
+    ) as fault:
+        ways.not_kept(method, "a record of a skill", fault)
         return False
     return True
 
@@ -197,6 +200,7 @@ class SkillEventRecorder:
     principal_pseudonym: str = ""
     blocked: int = 0
     unavailable: int = 0
+    ways: Ways = field(default_factory=Ways)
     _seq: int = 0
     _open: list[_Span] = field(default_factory=list)
 
@@ -265,6 +269,7 @@ class SkillEventRecorder:
             self.ingest,
             INGEST_METHOD,
             {"op": INGEST_OP, "events": [event.as_invocation()]},
+            self.ways,
         )
         if not sent:
             self.unavailable += 1

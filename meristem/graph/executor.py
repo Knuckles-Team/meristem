@@ -26,6 +26,8 @@ from pydantic_ai.messages import AgentStreamEvent
 from pydantic_ai.usage import UsageLimits
 
 from meristem import host_ports
+from meristem.core.alternatives import Ways
+from meristem.core.fault_codes import FAULT_KINDS
 from meristem.harness.champion import ChampionApplied, champion_on_start
 from meristem.harness.conversation_history import (
     decode_completed_history,
@@ -37,10 +39,10 @@ from meristem.harness.engine_step import with_assistant_profile
 from meristem.harness.held_item import held_output_block
 from meristem.harness.knowledge_tools import bind_knowledge_tools
 from meristem.harness.large_answers import LargeAnswers
-from meristem.harness.opening import keep_run, missing_ports, open_run
+from meristem.harness.opening import OPENING_WAYS, keep_run, missing_ports, open_run
 from meristem.harness.plan_runtime import PlanScaffold
 from meristem.harness.program_calls import InsideCount, OpenPrograms
-from meristem.harness.program_reuse import report_reuse, reuse_program
+from meristem.harness.program_reuse import REUSE, report_reuse, reuse_program
 from meristem.harness.program_tool import Show, program_tool
 from meristem.harness.refused_calls import RefusedCalls
 from meristem.harness.repeated_calls import RepeatedCalls
@@ -48,6 +50,7 @@ from meristem.harness.run_lifecycle import RunLifecycle
 from meristem.harness.study_intake import STUDY_SOURCE_KINDS, admit_study_sources
 from meristem.runtime.program_pool import workers_of
 
+from .agent_steps import step_way
 from .budget import LiveSharedBudget, SharedBudget, initial_run_usage
 from .checkpoint import RunCheckpoint
 from .child_public_records import child_records_for
@@ -84,6 +87,7 @@ from .state import (
     _result_from_dict,
     default_run_plan,
     has_tools,
+    settings_source,
     transition,
 )
 from .text_only import (
@@ -437,6 +441,7 @@ async def iterate_run(
             raise ValueError("dependency-plan conversation history is unavailable")
         tool_caller = request.ports.tool_caller()
         decision_port = request.ports.decision_port()
+        state.ways = _ways(request.ports, run_plan)
         approval_waiter = request.ports.approval_waiter()
         agent_steps = request.ports.agent_step_runner()
         validate_dependency_plan(
@@ -488,7 +493,9 @@ async def iterate_run(
             )
         state.finish_gate = lifecycle.before_finish
         if lifecycle.enabled("step_usage"):
-            state.metrics.bind_usage(state.pending_usage.append, run_id=request.run_id)
+            state.metrics.bind_usage(
+                state.pending_usage.append, run_id=request.run_id, ways=state.ways
+            )
         if run_plan.lifecycle is None:
             restore_search_state = bind_default_consumers(lifecycle, request, state)
         await lifecycle.on_start(request, run_plan)
@@ -601,6 +608,7 @@ async def iterate_run(
                 if run_plan.dependency_plan is not None
                 else len(run_plan.steps),
                 missing_ports=[] if restricted else missing_ports(request.ports),
+                settings=settings_source(request.ports),
             )
             for attached in admission.attached:
                 yield emit(state, "media_attached", **attached)
@@ -728,6 +736,7 @@ async def iterate_run(
                                 opening = await open_run(
                                     request,
                                     run_plan,
+                                    state.ways,
                                     restored=checkpoint is not None
                                     and bool(checkpoint.history),
                                 )
@@ -735,6 +744,8 @@ async def iterate_run(
                                 opened = opening.applied(run_plan)
                                 if len(missing_ports(request.ports)) < 3:
                                     yield emit(state, "run_opened", **opening.record)
+                                for kind, entry in _drain_ways(state):
+                                    yield emit(state, kind, **entry)
                             agent = build_agent(
                                 opened,
                                 state.run_id,
@@ -935,8 +946,12 @@ async def iterate_run(
         )
     for usage in _drain_usage(state):
         yield emit(state, "step_usage", **usage)
-    if not restricted and (kept := await keep_run(request, state)) is not None:
-        yield emit(state, "run_remembered", **kept)
+    if not restricted:
+        kept = await keep_run(request, state, state.ways)
+        if kept is not None:
+            yield emit(state, "run_remembered", **kept)
+    for kind, entry in _drain_ways(state):
+        yield emit(state, kind, **entry)
     yield emit(
         state, "graph_complete", status=state.status.value, result=_result(state)
     )
@@ -946,6 +961,39 @@ def _drain_usage(state: GraphState) -> list[dict[str, Any]]:
     """Take the step-usage facts recorded since the last flush (R003.1)."""
     taken, state.pending_usage = state.pending_usage, []
     return [{k: v for k, v in event.items() if k != "type"} for event in taken]
+
+
+def _ways(ports: host_ports.HostPorts, plan: RunPlan) -> Ways:
+    """The declared alternatives of the run: harness, host and plan (R040)."""
+    host = ports.alternatives
+    graph = plan.dependency_plan
+    steps = (
+        step_way(task.task_id, dependency)
+        for task in (graph.tasks if graph is not None else ())
+        if task.starts_after == "end"
+        for dependency in task.depends_on
+    )
+    received = (*plan.alternatives, *steps)
+    if host is None:
+        ways = Ways.of((*OPENING_WAYS, REUSE, *received))
+    else:
+        ways = Ways.of(
+            (*OPENING_WAYS, REUSE, *host.declared(), *received),
+            kinds={**host.fault_kinds(), **FAULT_KINDS},
+            withdrawn=host.withdrawn,
+            counted=host.counted,
+        )
+    ways.check()
+    return ways
+
+
+def _drain_ways(state: GraphState) -> list[tuple[str, dict[str, Any]]]:
+    """Take what the run went without since the last flush, as events (R040.2)."""
+    taken, state.ways.pending = state.ways.pending, []
+    return [
+        (entry["type"], {k: v for k, v in entry.items() if k != "type"})
+        for entry in taken
+    ]
 
 
 def _result(state: GraphState) -> dict[str, Any]:
@@ -960,6 +1008,7 @@ def _result(state: GraphState) -> dict[str, Any]:
         media_fallbacks=state.media_fallbacks,
         held_output=state.held_output,
         program_calls=state.inside.fields,
+        went_without=tuple(state.ways.went_without),
     ).as_dict()
 
 

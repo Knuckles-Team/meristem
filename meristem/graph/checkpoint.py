@@ -21,6 +21,7 @@ from pydantic_ai import BinaryContent
 from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.usage import RunUsage
 
+from meristem.core.alternatives import AlternativeNotAllowed, declaration
 from meristem.harness.program_calls import InsideCount
 from meristem.host_ports import RunCheckpointPort
 
@@ -68,6 +69,9 @@ class _Snapshot(BaseModel):
     #: What the programs of the run called.
     program_reads: int = Field(default=0, ge=0)
     program_changes: int = Field(default=0, ge=0)
+    #: The declared alternatives that the run started with, and what it went without.
+    alternatives: list[dict[str, Any]] = Field(default_factory=list)
+    went_without: list[dict[str, Any]] = Field(default_factory=list)
 
 
 def _canonical(value: Any) -> str:
@@ -168,6 +172,11 @@ def _plan_digest(plan: RunPlan, attachments: list[Any] | None = None) -> str:
             "model_settings": dict(plan.harness.model_settings),
         },
         "input_media_types": list(plan.input_media_types),
+        **(
+            {"alternatives": [one.fields() for one in plan.alternatives]}
+            if plan.alternatives
+            else {}
+        ),
         "attachments": _attachment_descriptor(attachments or []),
     }
     return hashlib.sha256(_canonical(descriptor).encode("utf-8")).hexdigest()
@@ -369,6 +378,7 @@ class RunCheckpoint:
         self.state.outputs = list(saved.outputs)
         self.state.usage = dict(saved.usage)
         self.state.inside = InsideCount(saved.program_reads, saved.program_changes)
+        self._restore_ways(saved)
         # The stored run state is read back exactly: no inference fills in
         # a terminal state for a run that was still running.
         self.state.status = saved.run_status
@@ -376,6 +386,20 @@ class RunCheckpoint:
         self.spent = Spent(saved.open_seconds, saved.place_seconds)
         self.started = time.monotonic()
         self.restored = True
+
+    def _restore_ways(self, saved: _Snapshot) -> None:
+        """Keep the declarations of the start; one that is gone by now is withdrawn."""
+        ways = self.state.ways
+        ways.went_without = list(saved.went_without)
+        if not saved.alternatives:
+            return  # written before a run kept its declarations
+        still, withdrawn = frozenset(ways.declared), ways.withdrawn
+        try:
+            kept = {one.id: one for one in map(declaration, saved.alternatives)}
+        except (AlternativeNotAllowed, TypeError) as exc:
+            raise CheckpointUnavailable("checkpoint alternatives are invalid") from exc
+        ways.declared = kept
+        ways.withdrawn = lambda: {*withdrawn(), *(kept.keys() - still)}
 
     def _active_agents(self, saved: _Snapshot) -> frozenset[str] | None:
         """The agent steps at work in ``saved``, or ``None`` when another effect is uncertain.
@@ -595,6 +619,8 @@ class RunCheckpoint:
             open_seconds=spent.open_s,
             place_seconds=spent.place_s,
             step_ends=self.step_ends,
+            alternatives=[one.fields() for one in self.state.ways.declared.values()],
+            went_without=self.state.ways.went_without,
         )
         content = _canonical(snapshot.model_dump(mode="json"))
         if len(content.encode("utf-8")) > MAX_CHECKPOINT_BYTES:

@@ -294,7 +294,7 @@
   - Files: `meristem/runtime/program_pool.py`, new: `tests/runtime/test_program_worker.py`.
   - Refusal triggers: PROGRAM_TOOL_UNAVAILABLE.
   - Accept: `pytest tests/runtime/test_program_worker.py -q`.
-- [ ] T119 [US1] MERISTEM-RUN-R038 A run has one source for its settings.
+- [x] T119 [US1] MERISTEM-RUN-R038 A run has one source for its settings.
   - Files: `meristem/graph/state.py`, `meristem/graph/executor.py`, new: `tests/graph/test_settings_source.py`.
   - Refusal triggers: ENGINE_DECISION_UNAVAILABLE.
   - Accept: `pytest tests/graph/test_settings_source.py -q`.
@@ -303,22 +303,22 @@
   - Outcome: The host must learn where each address comes from before the call leaves.
   - Refusal triggers: none.
   - Accept: `pytest tests/harness/test_address_source.py -q`.
-- [ ] T121 [US1] MERISTEM-RUN-R040 Another way is taken only when it is declared.
+- [x] T121 [US1] MERISTEM-RUN-R040 Another way is taken only when it is declared.
   - Files: new: `meristem/core/alternatives.py`, `tests/runtime/test_alternatives.py`.
   - Outcome: The run must take a declared alternative or end the step with its fault.
   - Refusal triggers: ALTERNATIVE_NOT_DECLARED.
   - Accept: `pytest tests/runtime/test_alternatives.py -q`.
-- [ ] T122 [US1] MERISTEM-RUN-R040.1 What must never have an alternative is refused by the shape.
+- [x] T122 [US1] MERISTEM-RUN-R040.1 What must never have an alternative is refused by the shape.
   - Files: new: `meristem/core/alternatives.py`, `tests/runtime/test_alternatives.py`.
   - Outcome: No declaration must reach a run that covers a decision, a change or an unnamed fault.
   - Refusal triggers: ALTERNATIVE_NOT_ALLOWED.
   - Accept: `pytest tests/runtime/test_alternatives.py -q`.
-- [ ] T123 [US1] MERISTEM-RUN-R040.2 A person and the model read what a run went without.
+- [x] T123 [US1] MERISTEM-RUN-R040.2 A person and the model read what a run went without.
   - Files: `meristem/graph/state.py`, new: `tests/runtime/test_alternatives.py`.
   - Outcome: The result must name the loss and its reason.
   - Refusal triggers: none.
   - Accept: `pytest tests/runtime/test_alternatives.py -q`.
-- [ ] T124 [US1] MERISTEM-RUN-R041 A result that is missing is named and never empty.
+- [x] T124 [US1] MERISTEM-RUN-R041 A result that is missing is named and never empty.
   - Files: the listed places, new: `tests/harness/test_missing_results.py`.
   - Outcome: The caller must be able to tell an empty answer from a missing one.
   - Refusal triggers: none.

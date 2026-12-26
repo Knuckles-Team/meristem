@@ -198,6 +198,8 @@ class CmdOutputObservation(_Event):
     stdout: str = ""
     stderr: str = ""
     cwd: str = ""  # the cwd AFTER the command (captured so `cd` persists)
+    #: Why ``cwd`` may be an older one: the folder after the command could not be read.
+    cwd_unread: str = ""
 
 
 class FileContentObservation(_Event):

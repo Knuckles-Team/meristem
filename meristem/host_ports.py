@@ -46,6 +46,7 @@ from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Collection,
     Iterable,
     Mapping,
     Sequence,
@@ -56,6 +57,8 @@ from threading import Lock
 from typing import Any, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from meristem.core.alternatives import Alternative
 
 ToolOutcome = Literal["ok", "refused", "failed"]
 
@@ -762,6 +765,50 @@ EcosystemBriefProvider = Callable[[Any], Awaitable[EcosystemBrief | None]]
 EcosystemLookProvider = Callable[[Any], Awaitable[EcosystemLook | None]]
 
 
+class PartUnavailable(RuntimeError):
+    """A port of the opening could not read its source, and nothing was changed.
+
+    The run goes on without the part (MERISTEM-HARNESS-CYCLE-R107.2). ``reason`` is the
+    code of the host. Any other fault without a listed code ends the run.
+    """
+
+    code = "PART_UNAVAILABLE"
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+class PartRefused(RuntimeError):
+    """The person or the agent may not read this part; ``reason`` is the code."""
+
+    code = "PART_REFUSED"
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+class RunAlternatives(Protocol):
+    """What the host declares for its runs, and where it counts what they went without."""
+
+    def declared(self) -> Sequence[Alternative]:
+        """The alternatives of the operator, beside those of the harness."""
+        ...
+
+    def withdrawn(self) -> Collection[str]:
+        """The ids that the operator took back; asked at each use."""
+        ...
+
+    def fault_kinds(self) -> Mapping[str, str]:
+        """The codes of the host with their kinds."""
+        ...
+
+    def counted(self, entry: Mapping[str, Any]) -> None:
+        """Count one taken way or one lost record for the health of the host."""
+        ...
+
+
 class RunMemory(Protocol):
     """The memory of the person; the host asks the rights at each call and stores it."""
 
@@ -872,6 +919,8 @@ class HostPorts:
     ecosystem_brief: EcosystemBriefProvider | None = None
     ecosystem_look: EcosystemLookProvider | None = None
     run_memory: RunMemory | None = None
+    #: The declared second ways of the host (MERISTEM-RUN-R040).
+    alternatives: RunAlternatives | None = None
     run_checkpoints: RunCheckpointProvider | None = None
     checkpoint_store: RunCheckpointStore | None = None
     engine_decision: EngineDecisionPort | None = None

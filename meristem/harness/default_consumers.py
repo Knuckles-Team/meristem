@@ -38,7 +38,7 @@ from meristem.harness.search_state import (
 from meristem.harness.span_export import build_spans, export_spans
 from meristem.harness.summary_receipt import invoke_summary
 from meristem.harness.technique_benchmark import TECHNIQUES, emit_technique_receipts
-from meristem.harness.turn_timing import record_turn_timing
+from meristem.harness.turn_timing import TIMING_LABEL, record_turn_timing
 from meristem.harness.walkthrough import (
     build_walkthrough_manifest,
     send_walkthrough_manifest,
@@ -374,8 +374,9 @@ def _bind_engine_consumers(lifecycle: RunLifecycle, request: Any, state: Any) ->
         async def timing_start(current: Any) -> None:
             try:
                 started["request"] = CLOCK()
-            except Exception:  # noqa: BLE001 - a clock failure omits the observation
+            except Exception as fault:  # noqa: BLE001 - a lost measurement ends no run
                 started.clear()
+                current.ways.not_kept("turn_timing", TIMING_LABEL, fault)
 
         async def timing_end(current: Any, _step: Any) -> None:
             recorded = await record_turn_timing(
@@ -385,6 +386,7 @@ def _bind_engine_consumers(lifecycle: RunLifecycle, request: Any, state: Any) ->
                 request_started_ns=started.get("request", current.metrics.started_ns),
                 run_started_ns=current.metrics.started_ns,
                 clock=CLOCK,
+                ways=current.ways,
             )
             ports.emit_run_event({"type": "turn_timing_recorded", "recorded": recorded})
 

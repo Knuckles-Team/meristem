@@ -41,6 +41,7 @@ from .agent_steps import (
     prompt_inputs,
     run_agent_step,
     step_inputs,
+    step_way,
 )
 from .budget import SharedBudget
 from .checkpoint import RunCheckpoint
@@ -1713,10 +1714,12 @@ async def _execute_dependency_plan(
         gone = [key]
         stack = [key]
         while stack:
-            for child in children[stack.pop()]:
+            ended = stack.pop()
+            for child in children[ended]:
                 if task_state[child].is_terminal:
                     continue
                 if nodes[child].starts_after == "end":
+                    state.ways.take(step_way(child, ended).id, when="predecessor_ended")
                     indegree[child] -= 1
                     if indegree[child] == 0:
                         make_ready(child)

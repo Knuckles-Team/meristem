@@ -36,11 +36,19 @@ from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineDecisionRefused, HostPorts
 
 from .checkpoint import RUN_STATE_UNKNOWN, CheckpointUnavailable
-from .state import RunBudget, RunPlan, RunRequest, RunStatus
+from .state import (
+    DEFAULT_MIN_CANDIDATE_SLOTS,
+    RunBudget,
+    RunPlan,
+    RunRequest,
+    RunStatus,
+    settings_source,
+)
 
 #: The closed refusal codes of one tick. Anything else is not a refusal.
 ABSTAIN_REASONS: Final[tuple[str, ...]] = (
     "budget_below_contrast",
+    "engine_decision_unavailable",
     "no_candidates",
     "probe_trace_missing",
     "compose_abstention",
@@ -637,11 +645,6 @@ def reflect(
     )
 
 
-#: The candidate slot count below which the cycle abstains when the stage
-#: allocation's answer carries no received minimum of its own.
-FALLBACK_MIN_CANDIDATE_SLOTS = 2
-
-
 def _model_ref(model: Any) -> str:
     """The model reference shared by every probe.
 
@@ -707,7 +710,8 @@ async def run_cycle_tick(
     Reads the candidate budget k from the candidate slot count of the
     stage allocation the run decision carries on the budget. The bound
     is the allocation's received ``candidate_slots_min`` when it carries
-    one, else the fallback of two slots; below the bound the cycle
+    one. A run whose settings are decided refuses without it, and a
+    run alone takes the own configuration. Below the bound the cycle
     abstains with ``budget_below_contrast`` and keeps the current
     harness. Each step refuses with one typed code; a refusal persists
     nothing and the current harness is kept. When the run admits the
@@ -719,7 +723,11 @@ async def run_cycle_tick(
     k = plan.budget.candidate_slots
     min_slots = plan.budget.candidate_slots_min
     if min_slots is None:
-        min_slots = FALLBACK_MIN_CANDIDATE_SLOTS
+        if settings_source(request.ports) == "decision":
+            return _refused(
+                request.ports, task_ref, k or 0, "engine_decision_unavailable"
+            )
+        min_slots = DEFAULT_MIN_CANDIDATE_SLOTS
     if k is None or k < min_slots:
         return _refused(request.ports, task_ref, k or 0, "budget_below_contrast")
     seed = str(request.metadata.get("harness_seed") or "")
@@ -900,7 +908,6 @@ __all__ = [
     "CycleOutcome",
     "CycleRefusal",
     "EnvelopeWriter",
-    "FALLBACK_MIN_CANDIDATE_SLOTS",
     "HarnessCandidate",
     "LibraryQuery",
     "ProbeTrace",

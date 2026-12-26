@@ -730,7 +730,7 @@ async def test_tick_refuses_without_owner_measurements_before_decide_or_persist(
         lambda request: RunPlan(
             model=FunctionModel(model),
             steps=(request.task,),
-            budget=RunBudget(candidate_slots=2),
+            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
         )
     )
     metadata = {"harness_seed": "seed-1"}
@@ -745,7 +745,10 @@ async def test_tick_refuses_without_owner_measurements_before_decide_or_persist(
 
     outcome = await run_cycle_tick(
         request,
-        RunPlan(model=FunctionModel(model), budget=RunBudget(candidate_slots=2)),
+        RunPlan(
+            model=FunctionModel(model),
+            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
+        ),
         task_class="classification",
         graph=object(),
         library_query=lambda _class: _library(),
@@ -802,14 +805,14 @@ async def test_refusals_keep_harness(tmp_path) -> None:
         return RunPlan(
             model=FunctionModel(model),
             steps=("task",),
-            budget=RunBudget(candidate_slots=candidate_slots),
+            budget=RunBudget(candidate_slots=candidate_slots, candidate_slots_min=2),
         )
 
     def registered_provider(request):
         return RunPlan(
             model=FunctionModel(model),
             steps=(request.task,),
-            budget=RunBudget(candidate_slots=2),
+            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
         )
 
     support.register_run_decision_provider(registered_provider)
@@ -937,7 +940,7 @@ async def test_slot_bounds_come_from_the_plan_budget(tmp_path) -> None:
         lambda request: RunPlan(
             model=FunctionModel(model),
             steps=(request.task,),
-            budget=RunBudget(candidate_slots=2),
+            budget=RunBudget(candidate_slots=2, candidate_slots_min=2),
         )
     )
     component = tmp_path / "harness" / "system_prompt.md"
@@ -963,19 +966,26 @@ async def test_slot_bounds_come_from_the_plan_budget(tmp_path) -> None:
         )
 
     # The received bound from the stage allocation governs: it abstains
-    # where the fallback would have admitted the two slots.
+    # where the own configuration would have admitted the two slots.
     outcome = await tick(plan(2, 3))
     assert outcome.abstain_reason == "budget_below_contrast"
     assert outcome.k == 2
     assert outcome.adopted_version_ref is None
 
-    # The received bound also admits where the fallback would have
+    # The received bound also admits where the own configuration would have
     # refused: one slot with a received minimum of one.
     outcome = await tick(plan(1, 1))
     assert outcome.abstain_reason != "budget_below_contrast"
     assert outcome.k == 1
 
-    # Without a received minimum the fallback of two slots applies.
+    # An allocation of the engine without its minimum is refused by name.
+    outcome = await tick(plan(2, None))
+    assert outcome.abstain_reason == "engine_decision_unavailable"
+    assert outcome.adopted_version_ref is None
+
+    # A run alone takes the two slots of its own configuration.
+    decided = support.PORTS.decide
+    support.PORTS.decide = None
     outcome = await tick(plan(2, None))
     assert outcome.abstain_reason != "budget_below_contrast"
     assert outcome.k == 2
@@ -985,6 +995,7 @@ async def test_slot_bounds_come_from_the_plan_budget(tmp_path) -> None:
     outcome = await tick(plan(None, None))
     assert outcome.abstain_reason == "budget_below_contrast"
     assert outcome.k == 0
+    support.PORTS.decide = decided
 
     # The tick keeps at most k candidates, never more than the engine
     # maximum: three library versions under two slots probe two candidates.
@@ -997,7 +1008,7 @@ async def test_slot_bounds_come_from_the_plan_budget(tmp_path) -> None:
     fixture_probe = support.PORTS.harness_probe_provider()
     support.register_harness_probe_provider(counting_probe)
     three = _library() + [{"component_kind": "memory", "component_version_ref": "v-c"}]
-    outcome = await tick(plan(2, None), library=lambda _class: three)
+    outcome = await tick(plan(2, 2), library=lambda _class: three)
     support.register_harness_probe_provider(fixture_probe)
     assert outcome.abstain_reason != "budget_below_contrast"
     # The current-harness probe first, then the k candidates; the third

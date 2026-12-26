@@ -10,6 +10,7 @@ from pydantic_ai.messages import ModelResponse, TextPart
 from pydantic_ai.models.function import FunctionModel
 from support.scripted_port import ScriptedPort, answer
 
+from meristem.core.alternatives import Ways
 from meristem.graph import HarnessConfig, RunPlan, create_graph_agent, execute_graph
 from meristem.graph.state import ProgramReuseConfig, RunRequest
 from meristem.harness import program_reuse as pr
@@ -41,6 +42,9 @@ def _request(caller=None) -> RunRequest:
 
 class _State:
     run_id = "r1"
+
+    def __init__(self) -> None:
+        self.ways = Ways.of([pr.REUSE])
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R022.4")
@@ -82,7 +86,8 @@ async def test_hit_replaces_the_plan_with_one_answer_step_and_skips_are_honoured
         return ToolStepResult(result={"rows": 2})
 
     port = ScriptedPort(program_lookup=MATCH)
-    plan, outcome = await pr.reuse_program(_request(caller), _plan(), _State(), port)
+    state = _State()
+    plan, outcome = await pr.reuse_program(_request(caller), _plan(), state, port)
     assert outcome.outcome == "hit" and calls == [("s", "t", {"q": "x"}, "program:0")]
     assert plan.tool_names == () and plan.toolsets == ()
     assert json.loads(plan.steps[0]) == {"task": "task text", "results": [{"rows": 2}]}
@@ -91,6 +96,13 @@ async def test_hit_replaces_the_plan_with_one_answer_step_and_skips_are_honoured
         "request_text": "task text",
         "program_graph": "graph",
     }
+    [taken] = state.ways.pending
+    assert (taken["type"], taken["skips"]) == ("shortcut_taken", ["planning"])
+    assert state.ways.went_without == []
+    withdrawn = _State()
+    withdrawn.ways.withdrawn = lambda: {pr.REUSE.id}
+    _, skipped = await pr.reuse_program(_request(caller), _plan(), withdrawn, port)
+    assert skipped.outcome == "skipped"
     for flags in ({"restricted": True}, {"restored": True}):
         _, skipped = await pr.reuse_program(
             _request(caller), _plan(), _State(), port, **flags
@@ -125,7 +137,10 @@ async def test_failures_fall_back_to_full_planning(result, code):
         code,
         0,
     )
-    assert plan.steps == original.steps and plan.tool_names == original.tool_names
+    assert plan.tool_names == original.tool_names
+    [told], [asked] = plan.steps, original.steps
+    assert told.startswith(asked) and f"the call s/t ended with {code}" in told
+    assert ("may have been carried out" in told) is (code == "program_step_failed")
 
 
 @pytest.mark.spec("MERISTEM-HARNESS-CYCLE-R022.6")

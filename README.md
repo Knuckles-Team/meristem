@@ -50,7 +50,7 @@ pip install meristem
 from meristem.runtime import create_workspace
 from meristem.runtime.events import CmdRunAction, TestRunAction
 
-async with create_workspace(run_id="r1", prefer_docker=False) as ws:
+async with create_workspace(run_id="r1", isolation="host") as ws:
     await ws.act(CmdRunAction(command="git status"))
     result = await ws.act(TestRunAction(selector="tests"))
 ```

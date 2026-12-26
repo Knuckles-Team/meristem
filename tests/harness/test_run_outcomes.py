@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 from support.scripted_port import ScriptedPort, answer
 
+from meristem.core.alternatives import Ways
 from meristem.graph.state import GraphState, RunStatus
 from meristem.harness import run_outcomes as ro
 from meristem.harness.run_lifecycle import ConsumerRefused
@@ -46,6 +47,7 @@ async def test_refused_evaluation_keeps_the_run_result_and_no_port_refuses():
     trace = await ro.report_outcomes(state, port)
     assert trace[0]["refusal_code"] == "EVALUATION_UNKNOWN"
     assert state.status is RunStatus.COMPLETED
+    assert [one["code"] for one in state.ways.went_without] == ["EVALUATION_UNKNOWN"]
     with pytest.raises(EngineDecisionRefused):
         await ro.report_outcomes(state, None)
 
@@ -55,14 +57,17 @@ async def test_tool_outcome_cites_the_routing_record():
     port = ScriptedPort()
     ok = ToolStepResult(result=1, routing_record_digest="route-1")
     assert (
-        await ro.evaluate_tool_outcome(ok, port, run_id="r1", task_id="t1") == "r1:t1"
+        await ro.evaluate_tool_outcome(ok, port, run_id="r1", task_id="t1", ways=Ways())
+        == "r1:t1"
     )
     refused = ToolStepResult(
         outcome="refused", error="no", routing_record_digest="route-2"
     )
-    await ro.evaluate_tool_outcome(refused, port, run_id="r1", task_id="t2")
+    await ro.evaluate_tool_outcome(
+        refused, port, run_id="r1", task_id="t2", ways=Ways()
+    )
     skipped = await ro.evaluate_tool_outcome(
-        ToolStepResult(result=1), port, run_id="r1", task_id="t3"
+        ToolStepResult(result=1), port, run_id="r1", task_id="t3", ways=Ways()
     )
     assert skipped is None
     assert [b["success"] for b in port.blobs] == [True, None]

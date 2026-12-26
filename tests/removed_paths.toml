@@ -207,3 +207,6 @@ field = "reads_only"
 
 [[added]]
 field = "more_changes"
+
+[[added]]
+field = "alternatives"

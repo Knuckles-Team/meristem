@@ -31,6 +31,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 
+class WorkspaceUnavailable(RuntimeError):
+    """No container runtime answers; the text names what each one said."""
+
+    code = "WORKSPACE_UNAVAILABLE"
+
+
 class DockerWorkspace:
     name = "docker"
     workdir = "/workspace"
@@ -64,6 +70,8 @@ class DockerWorkspace:
         self.root = Path(tempfile.mkdtemp(prefix=f"au-ws-{self.run_id}-"))
         self.container = f"au-ws-{self.run_id}"
         self._runtime: str | None = None
+        #: Why each runtime can not be used: not there, or there and not answering.
+        self.unusable: dict[str, str] = {}
 
     # ── availability ──────────────────────────────────────────────────────────
     def is_available(self) -> bool:
@@ -73,26 +81,32 @@ class DockerWorkspace:
         if self._runtime is None:
             for rt in ("docker", "podman"):
                 if shutil.which(rt) is None:
+                    self.unusable[rt] = "not installed"
                     continue
                 try:
-                    ok = (
-                        subprocess.run(
-                            [rt, "info"], capture_output=True, timeout=10
-                        ).returncode
-                        == 0
-                    )
-                except Exception:  # noqa: BLE001
-                    ok = False
-                if ok:
+                    ended = subprocess.run(
+                        [rt, "info"], capture_output=True, timeout=10
+                    ).returncode
+                except (OSError, subprocess.SubprocessError) as fault:
+                    self.unusable[rt] = f"did not answer ({type(fault).__name__})"
+                    continue
+                if ended == 0:
                     self._runtime = rt
                     break
+                self.unusable[rt] = f"answered with the code {ended}"
         return self._runtime
+
+    def require_runtime(self) -> str:
+        """The runtime that answers, or a fault that names what each one said."""
+        runtime = self._resolve_runtime()
+        if runtime is None:
+            said = "; ".join(f"{name}: {why}" for name, why in self.unusable.items())
+            raise WorkspaceUnavailable(f"no container runtime can be used: {said}")
+        return runtime
 
     # ── lifecycle ──────────────────────────────────────────────────────────────
     async def start(self) -> None:
-        runtime = self._resolve_runtime()
-        if runtime is None:
-            raise RuntimeError("docker/podman runtime unavailable for DockerWorkspace")
+        runtime = self.require_runtime()
         self.root.mkdir(parents=True, exist_ok=True)
         # ``mkdtemp`` creates an owner-only directory. Container root (or rootless
         # Podman's host-UID mapping) can use the bind mount without making the host

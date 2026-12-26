@@ -7,6 +7,8 @@
         "meristem/__main__.py",
         "meristem/_version.py",
         "meristem/core/__init__.py",
+        "meristem/core/alternatives.py",
+        "meristem/core/fault_codes.py",
         "meristem/core/paths.py",
         "meristem/core/program_worker.py",
         "meristem/graph/__init__.py",

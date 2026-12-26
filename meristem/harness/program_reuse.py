@@ -3,7 +3,9 @@
 The engine matches a stored program; the harness runs its bound steps through the
 host tool caller and, when every step is ``ok``, answers from their results with
 one model call. It holds no threshold, matcher or binder, and it never retries a
-program. Any failure falls back to full planning.
+program. The reuse is a declared shortcut: it leaves the planning out while it holds.
+When it does not, nothing was left out: the planning runs, and the model reads which
+calls were made and which one failed, so that no change is made twice.
 """
 
 from __future__ import annotations
@@ -13,6 +15,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
+from meristem.core.alternatives import Shortcut
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import (
     EngineAnswer,
@@ -115,6 +118,19 @@ def _bounded(value: Any) -> Any:
     return value if len(text) <= TOOL_RESULT_LIMIT else text[:TOOL_RESULT_LIMIT]
 
 
+#: A stored program that was found and carried out leaves the planning out.
+REUSE = Shortcut(
+    id="program_reuse",
+    stands_for="planning",
+    label="the planning",
+    use="program_lookup",
+    loss=frozenset({"none"}),
+    skips=("planning",),
+    because="a stored program that fits this task",
+    valid_while=frozenset({"same_input", "same_source_versions"}),
+)
+
+
 async def _replay(
     caller: Any, steps: tuple[BoundToolStep, ...]
 ) -> tuple[list[Any], int | None, str | None]:
@@ -127,7 +143,7 @@ async def _replay(
             raw = await caller(
                 step.server, step.tool, dict(step.arguments), f"program:{step.index}"
             )
-        except Exception:  # noqa: BLE001 - a raised tool error is a failed step
+        except Exception:  # noqa: BLE001 - a failed step, named to the model
             return results, step.index, "program_step_failed"
         outcome = raw if isinstance(raw, ToolStepResult) else ToolStepResult(result=raw)
         if outcome.outcome == "refused":
@@ -136,6 +152,23 @@ async def _replay(
             return results, step.index, "program_step_failed"
         results.append(_bounded(outcome.result))
     return results, None, None
+
+
+def _told(
+    steps: tuple[BoundToolStep, ...], results: list[Any], failed: int, code: str | None
+) -> str:
+    """What a stored program did before it ended, for the model that goes on."""
+    step = steps[failed]
+    end = {
+        "program_step_failed": "It may have been carried out; look before you repeat it.",
+        "program_step_refused": "It was refused and not carried out.",
+    }.get(str(code), "It was not sent.")
+    made = json.dumps(results, sort_keys=True, default=str)[:TOOL_RESULT_LIMIT]
+    return (
+        f"A stored program made {len(results)} calls before you. Do not repeat them. "
+        f"Their results: {made}\nThen the call {step.server}/{step.tool} ended with "
+        f"{code}. {end}"
+    )
 
 
 async def reuse_program(
@@ -152,7 +185,8 @@ async def reuse_program(
     if config is None or not config.task_signature or not config.program_graph:
         raise ConsumerRefused("program_reuse_config_invalid")
     signature = config.task_signature
-    if restricted or restored or plan.dependency_plan is not None:
+    allowed = state.ways.may_leave_out(REUSE.id)
+    if not allowed or restricted or restored or plan.dependency_plan is not None:
         return plan, ReuseOutcome("skipped", signature)
     if port is None:
         raise EngineDecisionRefused("engine_decision_unavailable")
@@ -186,9 +220,8 @@ async def reuse_program(
     results, failed, code = await _replay(request.ports.tool_caller(), steps)
     base = {"task_signature": signature, "record_digest": answer.record_digest, **match}
     if failed is not None:
-        context = json.dumps(results, sort_keys=True, default=str)
-        first = f"{plan.steps[0]}\n\n{context[:TOOL_RESULT_LIMIT]}" if results else None
-        kept = replace(plan, steps=(first, *plan.steps[1:])) if first else plan
+        first = f"{plan.steps[0]}\n\n{_told(steps, results, failed, code)}"
+        kept = replace(plan, steps=(first, *plan.steps[1:]))
         return kept, ReuseOutcome(
             "fallback",
             failed_step=failed,
@@ -196,6 +229,7 @@ async def reuse_program(
             results=tuple(results),
             **base,
         )
+    state.ways.left_out(REUSE.id)
     prompt = json.dumps({"task": request.task, "results": results}, sort_keys=True)
     answered = replace(plan, steps=(prompt,), tool_names=(), toolsets=())
     return answered, ReuseOutcome("hit", results=tuple(results), **base)
@@ -231,7 +265,7 @@ async def report_reuse(
         await engine_step.record(port, "RunRecord", body, run_ref=state.run_id)
     except ConsumerRefused as refused:
         emit({"type": "program_reuse_report_refused", "refusal_code": refused.code})
-        return refused.code
+        return state.ways.not_kept("program_reuse", "the report of a reuse", refused)
     return None
 
 

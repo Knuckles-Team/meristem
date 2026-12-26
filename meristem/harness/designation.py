@@ -104,7 +104,9 @@ async def report_capability_outcomes(
             )
             refusal = None
         except ConsumerRefused as refused:
-            refusal = refused.code
+            refusal = state.ways.not_kept(
+                "capability_outcome", "the outcome of a capability", refused
+            )
         trace.append({**body, "refusal_code": refusal})
     return trace
 

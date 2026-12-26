@@ -17,6 +17,8 @@ from pydantic_ai.models import ModelRequestParameters
 from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
 
+from meristem.core.alternatives import Ways
+
 MAX_REQUEST_SAMPLES = 128
 MAX_SAFE_INTEGER = 9_007_199_254_740_991
 
@@ -75,6 +77,8 @@ class RunMetrics:
     requests: list[dict[str, Any]] = field(default_factory=list)
     observed_requests: int = 0
     usage_sink: Callable[[dict[str, Any]], None] | None = None
+    #: Where an event that the sink did not take is named and counted (R041).
+    ways: Ways = field(default_factory=Ways)
     run_id: str = ""
     child_id: str | None = None
     operation: str = "run"
@@ -86,10 +90,12 @@ class RunMetrics:
         run_id: str,
         child_id: str | None = None,
         operation: str = "run",
+        ways: Ways | None = None,
     ) -> None:
         """Send one ``step_usage`` event per model request to ``sink`` (R003.1)."""
         self.usage_sink, self.run_id = sink, run_id
         self.child_id, self.operation = child_id, operation
+        self.ways = ways if ways is not None else self.ways
 
     def emit_step_usage(
         self,
@@ -98,7 +104,7 @@ class RunMetrics:
         messages: list[ModelMessage] | None,
         model: WrapperModel,
     ) -> None:
-        """Emit the step's usage event; a sink error never fails the run."""
+        """Emit the step's usage event; one that the sink did not take is named."""
         if self.usage_sink is None:
             return
         usage = response.usage if response is not None else None
@@ -116,8 +122,8 @@ class RunMetrics:
         )
         try:
             self.usage_sink(event.as_event())
-        except Exception:  # noqa: BLE001 - emission never fails the run
-            return
+        except Exception as fault:  # noqa: BLE001 - a lost measurement ends no run
+            self.ways.not_kept("step_usage", "the usage of a step", fault)
 
     def record(
         self,

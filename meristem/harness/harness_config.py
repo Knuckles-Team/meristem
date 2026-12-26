@@ -15,9 +15,10 @@ from meristem.harness.engine_step import digest_of
 from meristem.harness.run_lifecycle import ConsumerRefused
 from meristem.host_ports import EngineAnswer
 
-FALLBACK_SOFT = 0.6
-FALLBACK_HARD = 0.85
-FALLBACK_RECENT = 0.3
+#: The own configuration: the values of a run without an engine that decides them.
+DEFAULT_SOFT = 0.6
+DEFAULT_HARD = 0.85
+DEFAULT_RECENT = 0.3
 Q32 = 2**32
 
 
@@ -29,8 +30,12 @@ def _part(payload: Mapping[str, Any], name: str) -> Any:
     return value
 
 
-def _fraction(value: Any, fallback: float) -> float:
-    return fallback if value is None else int(value) / Q32
+def _fraction(payload: Mapping[str, Any], name: str) -> float:
+    """One fraction of the answer; the engine is the source, so nothing replaces it."""
+    value = _part(payload, name)
+    if value is None:
+        raise ConsumerRefused("ENGINE_DECISION_UNAVAILABLE")
+    return int(value) / Q32
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,15 +54,16 @@ def apply_harness_config(
     The answer's digest must equal the envelope's ``harness_config_digest``, else
     the run stops ``HARNESS_DECISION_DIGEST_MISMATCH``. ``soft_threshold`` not
     below ``hard_threshold`` refuses ``harness_config_invalid``.
+    A threshold that is missing refuses ``ENGINE_DECISION_UNAVAILABLE``.
     """
     if answer.refusal_code is not None:
         raise ConsumerRefused(answer.refusal_code)
     payload = answer.payload
     if digest_of(dict(payload)) != harness_config_digest:
         raise ConsumerRefused("HARNESS_DECISION_DIGEST_MISMATCH")
-    soft = _fraction(_part(payload, "soft_threshold_q32"), FALLBACK_SOFT)
-    hard = _fraction(_part(payload, "hard_threshold_q32"), FALLBACK_HARD)
-    recent = _fraction(_part(payload, "recent_window_q32"), FALLBACK_RECENT)
+    soft = _fraction(payload, "soft_threshold_q32")
+    hard = _fraction(payload, "hard_threshold_q32")
+    recent = _fraction(payload, "recent_window_q32")
     if not soft < hard:
         raise ConsumerRefused("harness_config_invalid")
     space = _part(payload, "action_space")
@@ -79,11 +85,11 @@ def apply_harness_config(
 def compaction_thresholds(harness: Any) -> tuple[float, float, float]:
     """The soft, hard and recent-window values the compaction step reads."""
     return (
-        harness.soft_threshold if harness.soft_threshold is not None else FALLBACK_SOFT,
-        harness.hard_threshold if harness.hard_threshold is not None else FALLBACK_HARD,
+        harness.soft_threshold if harness.soft_threshold is not None else DEFAULT_SOFT,
+        harness.hard_threshold if harness.hard_threshold is not None else DEFAULT_HARD,
         harness.recent_window_fraction
         if harness.recent_window_fraction is not None
-        else FALLBACK_RECENT,
+        else DEFAULT_RECENT,
     )
 
 

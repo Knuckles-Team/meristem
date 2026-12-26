@@ -91,6 +91,15 @@ def _stub_ports(sink: list) -> host_ports.HostPorts:
             for name in sorted(HOSTPORTS_FIELDS)
         }
     )
+
+    async def nothing(*_args):
+        return None
+
+    ports.ecosystem_brief = ports.ecosystem_look = nothing
+    ports.run_memory = MagicMock(recall=nothing, keep=nothing)
+    ports.alternatives = MagicMock(
+        declared=lambda: (), withdrawn=lambda: (), fault_kinds=lambda: {}
+    )
     ports.events = lambda event: sink.append(dict(event))
 
     async def no_checkpoint(request):

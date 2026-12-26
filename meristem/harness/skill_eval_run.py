@@ -11,10 +11,11 @@ import hashlib
 import json
 import re
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import PurePosixPath
 from typing import Any, Literal, Protocol
 
+from meristem.core.alternatives import Ways
 from meristem.harness.skill_events import send_engine
 from meristem.harness.skill_loader import SkillLoader
 
@@ -66,6 +67,8 @@ class EvalRunResult:
     output_digest: str | None
     attestation: EnvironmentAttestation
     error_code: str | None = None
+    #: Whether the engine kept the result; a case without it is not measured.
+    kept: bool = True
 
 
 class EvalRefused(RuntimeError):
@@ -229,8 +232,10 @@ async def run_eval_case(
         },
     }
     request = {**(envelope or {}), "runs": [run]}
-    await send_engine(submit, RESULT_METHOD, {"op": RESULT_OP, "request": request})
-    return result
+    kept = await send_engine(
+        submit, RESULT_METHOD, {"op": RESULT_OP, "request": request}, Ways()
+    )
+    return replace(result, kept=kept)
 
 
 __all__ = [

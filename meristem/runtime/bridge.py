@@ -158,20 +158,26 @@ class ActionDispatcher:
         code, out, err = await backend.exec_shell(
             script, dict(state.env), action.timeout
         )
-        self._sync_cwd(backend, state)
+        unread = self._sync_cwd(backend, state)
         return CmdOutputObservation(
-            exit_code=code, stdout=out[:_MAX_RAW], stderr=err[:_MAX_RAW], cwd=state.cwd
+            exit_code=code,
+            stdout=out[:_MAX_RAW],
+            stderr=err[:_MAX_RAW],
+            cwd=state.cwd,
+            cwd_unread=unread,
         )
 
-    def _sync_cwd(self, backend: WorkspaceBackend, state: WorkspaceState) -> None:
+    def _sync_cwd(self, backend: WorkspaceBackend, state: WorkspaceState) -> str:
+        """Take the folder after a command; the answer says why it is not known."""
         marker = backend.root / _CWD_MARKER
         try:
             if marker.exists():
                 new_cwd = marker.read_text().strip()
                 if new_cwd:
                     state.cwd = new_cwd
-        except OSError:
-            pass
+        except OSError as fault:
+            return type(fault).__name__
+        return ""
 
     # ── files (host-side on the bind-mount / workspace root) ──────────────────
     def _workspace_parts(self, backend: WorkspaceBackend, path: str) -> tuple[str, ...]:
