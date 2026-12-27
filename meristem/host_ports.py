@@ -57,7 +57,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
-from typing import Any, Literal, Protocol
+from typing import Any, ClassVar, Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -175,21 +175,24 @@ class HostToolError(RuntimeError):
     """A tool call the host executed reported a tool-level error."""
 
 
-#: The time limit of the step that is under way in this task.
-_STEP_TIME: ContextVar[asyncio.Timeout | None] = ContextVar(
-    "meristem_client_step_time", default=None
-)
+class _Step:
+    """The step that is under way in this task."""
+
+    #: Its time limit. Each task sees its own one, so the runs share nothing here.
+    time: ClassVar[ContextVar[asyncio.Timeout | None]] = ContextVar(
+        "meristem_client_step_time", default=None
+    )
 
 
 @contextlib.asynccontextmanager
 async def step_time(seconds: float) -> AsyncIterator[None]:
     """The time that the client has for the step of this block."""
     async with asyncio.timeout(seconds) as limit:
-        token = _STEP_TIME.set(limit)
+        token = _Step.time.set(limit)
         try:
             yield
         finally:
-            _STEP_TIME.reset(token)
+            _Step.time.reset(token)
 
 
 @contextlib.contextmanager
@@ -199,7 +202,7 @@ def client_away() -> Iterator[None]:
     The host opens it inside of ``ClientCapabilityTransport.call`` while it waits for the
     client to come back. Outside of a step it does nothing.
     """
-    limit = _STEP_TIME.get()
+    limit = _Step.time.get()
     ends = None if limit is None else limit.when()
     if limit is None or ends is None:
         yield
