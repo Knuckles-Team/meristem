@@ -238,6 +238,8 @@ class ClientCapabilityTransport(Protocol):
 class ClientCapabilityRefused(RuntimeError):
     """Closed host refusal safe to return to a model without private details.
 
+    ``person_refused`` is the no of a person who read the step, ``outside_folder`` a path
+    that the client can not reach, and ``permission_denied`` a rule that asks nobody.
     ``limit`` names the setting of the host whose value was reached, when one was.
     """
 
@@ -245,6 +247,8 @@ class ClientCapabilityRefused(RuntimeError):
         allowed = {
             "permission_required",
             "permission_denied",
+            "person_refused",
+            "outside_folder",
             "client_disconnected",
             "not_allowed",
             "not_recorded",

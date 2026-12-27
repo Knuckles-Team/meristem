@@ -108,7 +108,7 @@ async def test_a_no_starts_nothing():
     class No(Client):
         async def permit(self, method, params):
             if method != "fs/read_text_file" or params["path"] in self.secrets:
-                raise ClientCapabilityRefused("permission_denied")
+                raise ClientCapabilityRefused("person_refused")
 
     client = No({"a": "one", ".env": "KEY=1"})
     client.secrets.add(".env")
@@ -118,9 +118,34 @@ async def test_a_no_starts_nothing():
         await offered.run_command("make"),
         await offered.read_file(".env"),
     ):
-        assert json.loads(answer)["reason"] == "permission_denied"
+        told = json.loads(answer)
+        assert told["reason"] == "person_refused"
+        assert "The person read this step and said no." in told["said"]
     assert client.files == {"a": "one", ".env": "KEY=1"}
     assert client.calls == ["fs/read_text_file"]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R001.11.1")
+@pytest.mark.parametrize(
+    ("reason", "said"),
+    [
+        ("person_refused", "said no"),
+        ("outside_folder", "outside of the folder"),
+        ("permission_denied", "A rule does not allow"),
+        ("not_found", None),
+    ],
+)
+async def test_the_model_reads_who_refused_a_step(reason, said):
+    class Refuses(Client):
+        async def permit(self, method, params):
+            raise ClientCapabilityRefused(reason)
+
+    told = json.loads(await tools(Refuses()).run_command("make"))
+    assert told["reason"] == reason
+    if said is None:
+        assert "said" not in told
+    else:
+        assert said in told["said"]
 
 
 @pytest.mark.spec("MERISTEM-RUN-R001.11.2")

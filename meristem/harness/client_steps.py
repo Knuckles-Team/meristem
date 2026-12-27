@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AbstractContextManager, nullcontext
 from functools import partial
+from types import MappingProxyType
 from typing import Any
 
 from meristem.harness.client_command import run_client_command
@@ -23,9 +24,29 @@ __all__ = ["ClientSteps", "PersonWait"]
 #: The block of the run loop in which the time of the run stands still.
 PersonWait = Callable[[], AbstractContextManager[Any]]
 
+#: What the model reads beside a reason that it would take for a fault of the client.
+_SAID: Mapping[str, str] = MappingProxyType(
+    {
+        "person_refused": (
+            "The person read this step and said no. It did not happen. Do not reach the "
+            "same in another way. Say that they refused it and ask what they want."
+        ),
+        "outside_folder": (
+            "This path is outside of the folder that the person opened. Only what is "
+            "inside of it can be reached. The person was not asked."
+        ),
+        "permission_denied": (
+            "A rule does not allow this step. The person was not asked, and trying it "
+            "again does not help."
+        ),
+    }
+)
+
 
 def _refused(reason: str, limit: str) -> str:
     told = {"error": "client_capability_refused", "reason": reason}
+    if reason in _SAID:
+        told["said"] = _SAID[reason]
     return json.dumps({**told, "limit": limit} if limit else told)
 
 
