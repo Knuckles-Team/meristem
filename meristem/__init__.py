@@ -29,6 +29,9 @@ PUBLIC_HOST_MODULES = (
     "meristem.graph.hosted_run",
     "meristem.harness.plan_runtime",
     "meristem.harness.conversation_history",
+    "meristem.harness.program_bounds",
+    "meristem.core.fault_codes",
+    "meristem.core.alternatives",
 )
 
 

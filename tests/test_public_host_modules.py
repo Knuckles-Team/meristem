@@ -20,6 +20,9 @@ def test_public_host_modules_import_and_are_documented() -> None:
         "meristem.graph.hosted_run",
         "meristem.harness.plan_runtime",
         "meristem.harness.conversation_history",
+        "meristem.harness.program_bounds",
+        "meristem.core.fault_codes",
+        "meristem.core.alternatives",
     )
     for module_name in meristem.PUBLIC_HOST_MODULES:
         module = importlib.import_module(module_name)

@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The records `RunBudget`, `StopRule`, `HarnessConfig`, `ProgramBounds` and `RLMConfig` have no value of their own for a bound, and `RunPlan` needs `budget`, `stop` and `harness`. A bound that a host leaves out is refused by its name. `None` is no limit; before, a plan with steps side by side read it as 50 tool calls. A caller that wants the values of this package calls `own_plan`, `own_budget`, `own_stop`, `own_harness`, `own_program` or `own_recursion` from `meristem.graph`. The recursive run takes its program bounds and its depth from the plan.
 - With a decision provider a missing setting is refused by name. An allocation without `candidate_slots_min` ends the evolution tick, and a sealed configuration without a threshold ends the run. The event `run_started` names the source in `settings`.
 - meristem now depends directly on `pydantic-monty`, the interpreter.
+- A host may import `meristem.harness.program_bounds`, `meristem.core.fault_codes` and `meristem.core.alternatives`; `PUBLIC_HOST_MODULES` names them.
 
 ### Known limits
 - A host can not offer stored programs yet. The settings `program_reuse` stay without effect in arbora, and the present step will be replaced.
