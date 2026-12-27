@@ -27,6 +27,7 @@ __all__ = [
     "Program",
     "ShownCall",
     "ending_of",
+    "rows_of",
     "shape_of",
     "shown",
 ]
@@ -161,6 +162,27 @@ def shape_of(value: Any, depth: int = 4) -> Any:
     return _kind(value)
 
 
+def _inner(level: list[Any]) -> list[Any]:
+    """What stands one level deeper; the words of a tool server beside its data are none."""
+    found: list[Any] = []
+    for one in level:
+        if isinstance(one, Mapping):
+            data = one.get("structuredContent")
+            found += one.values() if data is None else [data]
+    return found
+
+
+def rows_of(value: Any, depth: int = 5) -> int | None:
+    """How many rows an answer brought: the longest list that stands nearest to its top."""
+    level = [value]
+    for _ in range(depth):
+        lists = [len(one) for one in level if isinstance(one, list | tuple)]
+        if lists or not level:
+            return max(lists, default=None)
+        level = _inner(level)
+    return None
+
+
 @dataclass(frozen=True, slots=True)
 class ShownCall:
     """What the record of a run says about one call inside of a program."""
@@ -172,6 +194,8 @@ class ShownCall:
     state: str
     args: Any = None
     result: Any = None
+    #: How many rows the whole result has; ``None`` when it is no list.
+    rows: int | None = None
 
     @classmethod
     def begun(cls, program: Program, call: ToolCallPart, args: Any) -> ShownCall:
@@ -191,6 +215,8 @@ class ShownCall:
         """The same fields as those of a call of the model, with its place."""
         ended = self.state != "running"
         said = {"result": self.result, "retry": False} if ended else {}
+        if self.rows is not None:
+            said["rows"] = self.rows
         return {
             "tool_call_id": self.call_id,
             "name": self.tool,

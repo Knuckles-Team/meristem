@@ -32,6 +32,7 @@ from meristem.graph.state import (
     RunStatus,
 )
 from meristem.harness.program_bounds import OUTSIDE_PROGRAM, ProgramBounds
+from meristem.harness.program_calls import rows_of
 from meristem.host_ports import HostPorts
 
 READS = {"read_only": True}
@@ -256,7 +257,8 @@ async def _told_of(*kinds: str) -> tuple[RunStatus, str, list[tuple[str, Any]]]:
             raise ModelRetry("no such thing")
         if kind == "is lost":
             raise ConnectionError("no answer came")
-        return {"ok": kind != "refuses", "text": "z" * 5_000}
+        value = {"text": "z" * 5_000, "items": [1, 2, 3]}
+        return {"ok": kind != "refuses", "result": {"value": value}}
 
     program = f"""
 for kind in {list(kinds)}:
@@ -311,6 +313,17 @@ async def test_the_events_name_each_call_inside() -> None:
     # An event shows the beginning of a large result and says that it is not whole.
     assert inside[1]["result"]["whole"] is False
     assert "no such thing" in inside[5]["result"]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R037.2")
+async def test_the_event_of_a_call_says_how_many_rows_came() -> None:
+    """Of the whole result, also when the event shows only its beginning."""
+    _status, _program, calls = await _told_of("fine", "refuses")
+    inside = [said for _, said in calls if "parent_tool_call_id" in said]
+    assert [said.get("rows") for said in inside] == [None, 3, None, None]
+    # A tool server puts its words beside the data; the data is what came.
+    told = {"content": [{"text": "[]"}], "structuredContent": {"found": [1, 2]}}
+    assert (rows_of(told), rows_of([]), rows_of({"a": "text"})) == (2, 0, None)
 
 
 @pytest.mark.spec("MERISTEM-RUN-R037.2")

@@ -37,6 +37,7 @@ from meristem.harness.program_calls import (
     Program,
     ShownCall,
     ending_of,
+    rows_of,
     shape_of,
     shown,
 )
@@ -256,9 +257,11 @@ class ProgramCalls(AbstractCapability[Any]):
             await self._tell(replace(begun, state=end, result=shown(str(error))))
             raise
         plain = result.return_value if isinstance(result, ToolReturn) else result
-        program.shapes[tool] = shape_of(to_jsonable_python(plain, fallback=str))
-        await self.notes.ended(ctx, noted, ending_of(plain), plain)
-        await self._tell(replace(begun, state=ending_of(plain), result=shown(plain)))
+        told = to_jsonable_python(plain, fallback=str)
+        program.shapes[tool], end = shape_of(told), ending_of(plain)
+        await self.notes.ended(ctx, noted, end, plain)
+        rows = rows_of(told) if end == "done" else None
+        await self._tell(replace(begun, state=end, result=shown(plain), rows=rows))
         return result
 
     async def _effect(self, tool_def: ToolDefinition, args: Mapping[str, Any]) -> str:

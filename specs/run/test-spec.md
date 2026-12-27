@@ -290,7 +290,7 @@
 - `MERISTEM-RUN-R036`: planned `tests/gates/test_reached_modules.py::test_a_module_that_no_entry_point_reaches_fails` (L3).
 - `MERISTEM-RUN-R037`: `tests/harness/test_program_tool.py::test_a_run_with_tools_offers_only_the_program` (L3).
 - `MERISTEM-RUN-R037.1`: `tests/runtime/test_program_worker.py::test_code_in_the_place_of_the_interpreter_reaches_nothing` (L3).
-- `MERISTEM-RUN-R037.2`: `tests/harness/test_program_tool.py::test_a_call_that_waits_holds_only_its_line` (L3).
+- `MERISTEM-RUN-R037.2`: `tests/harness/test_program_tool.py::test_a_call_that_waits_holds_only_its_line` (L3); `tests/harness/test_program_tool.py::test_the_event_of_a_call_says_how_many_rows_came` (L2).
 - `MERISTEM-RUN-R037.3`: `tests/harness/test_program_resume.py::test_a_resumed_run_gets_the_done_and_the_unclear_calls` (L3).
 - `MERISTEM-RUN-R037.4`: `tests/harness/test_program_tool.py::test_an_endless_loop_ends_and_the_run_goes_on` (L3).
 - `MERISTEM-RUN-R037.5`: `tests/harness/test_program_helpers.py::test_all_pages_of_a_list_are_read_up_to_the_bound` (L3).
