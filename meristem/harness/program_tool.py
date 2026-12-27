@@ -47,7 +47,7 @@ from meristem.harness.program_helpers import (
     HELPERS,
 )
 from meristem.harness.program_notes import NotedCall, ProgramNotes
-from meristem.host_ports import CallParked
+from meristem.host_ports import CallEffect, CallParked
 from meristem.runtime.program_pool import (
     ProgramToolUnavailable,
     ProgramWorkers,
@@ -61,8 +61,6 @@ __all__ = [
 ]
 
 Show = Callable[[ShownCall], Awaitable[None]]
-#: Whether a call reads, changes, or changes what a person is asked about each time.
-CallEffect = Callable[[str, Mapping[str, Any]], str | None]
 #: Asked when a program is at its bound of changes: the program, the tool of the next one
 #: and how many it sent. The answer is the new bound; no more than before means no.
 MoreChanges = Callable[[str, str, int], Awaitable[int]]
@@ -106,7 +104,7 @@ class ProgramCalls(AbstractCapability[Any]):
             return await handler(args)
         if program.ended is not None:
             raise program.ended
-        effect = self._effect(tool_def, args)
+        effect = await self._effect(tool_def, args)
         reads = effect == "read"
         if reads:
             self.inside.take(call.tool_name, self.bounds, reads=True)
@@ -263,11 +261,11 @@ class ProgramCalls(AbstractCapability[Any]):
         await self._tell(replace(begun, state=ending_of(plain), result=shown(plain)))
         return result
 
-    def _effect(self, tool_def: ToolDefinition, args: Mapping[str, Any]) -> str:
+    async def _effect(self, tool_def: ToolDefinition, args: Mapping[str, Any]) -> str:
         """``read``, ``change`` or ``single``; what nobody knows is a change."""
         said = None
         if self.call_effect is not None:
-            said = self.call_effect(tool_def.name, args)
+            said = await self.call_effect(tool_def.name, args)
         if said is None and (tool_def.metadata or {}).get("read_only") is True:
             return "read"
         return said if said in ("read", "single") else "change"

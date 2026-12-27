@@ -792,6 +792,12 @@ class PartRefused(RuntimeError):
         super().__init__(reason)
 
 
+#: What a call does, by its tool and the arguments that are sent.
+CallEffect = Callable[
+    [str, Mapping[str, Any]], Awaitable[Literal["read", "change", "single"] | None]
+]
+
+
 class CallParked(RuntimeError):
     """A call inside of a program waited for a person longer than the host lets it.
 
@@ -951,10 +957,7 @@ class HostPorts:
     program_workers: Any = None
     #: What a call does, by its tool and arguments: it reads, it changes something, or it
     #: is one that the host asks a person about each time. ``None`` is not known.
-    call_effect: (
-        Callable[[str, Mapping[str, Any]], Literal["read", "change", "single"] | None]
-        | None
-    ) = None
+    call_effect: CallEffect | None = None
     #: Asks when a program is at its bound of changes: program, tool, sent so far.
     more_changes: Callable[[str, str, int], Awaitable[int]] | None = None
     #: Asked for each call without a noted end when a run goes on after a restart.
