@@ -10,7 +10,7 @@ from meristem.harness.client_capabilities import (
     ClientCapabilityToolset,
     ClientToolLimits,
 )
-from meristem.host_ports import ClientCapabilityRefused, HostPorts
+from meristem.host_ports import ClientCapabilityRefused, HostPorts, client_away
 
 LIMITS = ClientToolLimits(
     timeout_seconds=0.05, command_seconds=0.05, setting_prefix="ACP_"
@@ -225,3 +225,20 @@ async def test_a_refusal_for_a_limit_of_the_host_names_its_setting():
     small = replace(LIMITS, request_bytes=8)
     answer = json.loads(await tools(Client(), small).read_file("a long name"))
     assert (answer["reason"], answer["limit"]) == ("request_limit", "ACP_REQUEST_BYTES")
+
+
+@pytest.mark.spec("MERISTEM-RUN-R001.11.1")
+async def test_the_time_in_which_nobody_is_at_the_client_is_in_no_limit():
+    class Away(Client):
+        async def terminal_wait_for_exit(self, params):
+            with client_away():
+                await asyncio.sleep(4 * LIMITS.command_seconds)
+            return await super().terminal_wait_for_exit(params)
+
+    ended = await tools(Away()).run_command("make")
+    assert ended == "done\n[exit code 3]"
+    # Whoever is back has the time that was left, and no more.
+    late = await tools(Away(hangs=True)).run_command("make")
+    assert "limit ACP_COMMAND_SECONDS" in late
+    with client_away():
+        pass

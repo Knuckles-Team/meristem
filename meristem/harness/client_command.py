@@ -5,14 +5,17 @@ The model gets what the command printed and how it ended, also when a limit ende
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from collections.abc import Mapping
 from typing import Any
 
 from meristem.harness.client_limits import ClientToolLimits
-from meristem.host_ports import ClientCapabilityRefused, ClientCapabilityTransport
+from meristem.host_ports import (
+    ClientCapabilityRefused,
+    ClientCapabilityTransport,
+    step_time,
+)
 
 __all__ = ["run_client_command"]
 
@@ -28,7 +31,7 @@ async def run_client_command(
     terminal = await _start(transport, params, limits)
     try:
         ended = await _wait(transport, terminal, limits)
-        async with asyncio.timeout(limits.timeout_seconds):
+        async with step_time(limits.timeout_seconds):
             answer = json.loads(await transport.call("terminal/output", terminal))
         return _said(answer, ended, limits)
     finally:
@@ -40,7 +43,7 @@ async def _start(
     params: Mapping[str, Any],
     limits: ClientToolLimits,
 ) -> dict[str, str]:
-    async with asyncio.timeout(limits.timeout_seconds):
+    async with step_time(limits.timeout_seconds):
         started = json.loads(await transport.call("terminal/create", params))
     name = started.get("terminalId") if isinstance(started, dict) else None
     if not isinstance(name, str) or not name:
@@ -55,7 +58,7 @@ async def _release(
 ) -> None:
     """Let go of the command; this also ends one that still runs in a stopped run."""
     try:
-        async with asyncio.timeout(limits.timeout_seconds):
+        async with step_time(limits.timeout_seconds):
             await transport.call("terminal/release", terminal)
     except (ClientCapabilityRefused, TimeoutError):
         # What the command printed is already read and still reaches the model.
@@ -69,10 +72,10 @@ async def _wait(
 ) -> bool:
     """Whether the command ended by itself; one that did not is ended here."""
     try:
-        async with asyncio.timeout(limits.command_seconds):
+        async with step_time(limits.command_seconds):
             await transport.call("terminal/wait_for_exit", terminal)
     except TimeoutError:
-        async with asyncio.timeout(limits.timeout_seconds):
+        async with step_time(limits.timeout_seconds):
             await transport.call("terminal/kill", terminal)
         return False
     return True

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
 from collections.abc import Awaitable, Callable
 from contextlib import AbstractContextManager, nullcontext
@@ -16,6 +15,7 @@ from meristem.host_ports import (
     ClientCapabilityRefused,
     ClientCapabilityTransport,
     HostPorts,
+    step_time,
 )
 
 __all__ = ["ClientSteps", "PersonWait"]
@@ -71,7 +71,7 @@ class ClientSteps:
         return outcome, output, limit
 
     async def _forward(self, method: str, params: dict[str, Any]) -> str:
-        async with asyncio.timeout(self._limits.timeout_seconds):
+        async with step_time(self._limits.timeout_seconds):
             return await self._transport.call(method, params)
 
     async def _permit(self, method: str, params: dict[str, Any]) -> None:

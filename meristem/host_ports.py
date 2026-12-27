@@ -41,6 +41,7 @@ every read port reports the empty answer, never inventing a surface of its own.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 from collections.abc import (
     AsyncIterator,
@@ -48,9 +49,11 @@ from collections.abc import (
     Callable,
     Collection,
     Iterable,
+    Iterator,
     Mapping,
     Sequence,
 )
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Lock
@@ -170,6 +173,44 @@ class PlanState:
 
 class HostToolError(RuntimeError):
     """A tool call the host executed reported a tool-level error."""
+
+
+#: The time limit of the step that is under way in this task.
+_STEP_TIME: ContextVar[asyncio.Timeout | None] = ContextVar(
+    "meristem_client_step_time", default=None
+)
+
+
+@contextlib.asynccontextmanager
+async def step_time(seconds: float) -> AsyncIterator[None]:
+    """The time that the client has for the step of this block."""
+    async with asyncio.timeout(seconds) as limit:
+        token = _STEP_TIME.set(limit)
+        try:
+            yield
+        finally:
+            _STEP_TIME.reset(token)
+
+
+@contextlib.contextmanager
+def client_away() -> Iterator[None]:
+    """Nobody is at the client in this block, so the time of its step stands still.
+
+    The host opens it inside of ``ClientCapabilityTransport.call`` while it waits for the
+    client to come back. Outside of a step it does nothing.
+    """
+    limit = _STEP_TIME.get()
+    ends = None if limit is None else limit.when()
+    if limit is None or ends is None:
+        yield
+        return
+    now = asyncio.get_running_loop().time
+    left = max(0.0, ends - now())
+    limit.reschedule(None)
+    try:
+        yield
+    finally:
+        limit.reschedule(now() + left)
 
 
 class ClientCapabilityTransport(Protocol):
