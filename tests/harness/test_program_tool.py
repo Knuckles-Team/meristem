@@ -238,8 +238,8 @@ async def test_a_program_gets_a_large_answer_whole() -> None:
     assert whole["whole"] is False
 
 
-@pytest.mark.spec("MERISTEM-RUN-R037.2")
-async def test_the_events_name_each_call_inside() -> None:
+async def _told_of(*kinds: str) -> tuple[RunStatus, str, list[tuple[str, Any]]]:
+    """The end of a run whose program calls one tool for each kind, and its events."""
     told: list[tuple[str, dict[str, Any]]] = []
 
     class Publisher:
@@ -251,13 +251,15 @@ async def test_the_events_name_each_call_inside() -> None:
         yield Publisher()
 
     def answer(kind: str) -> Any:
-        """Answers in three ways."""
+        """Answers in four ways."""
         if kind == "fails":
             raise ModelRetry("no such thing")
+        if kind == "is lost":
+            raise ConnectionError("no answer came")
         return {"ok": kind != "refuses", "text": "z" * 5_000}
 
-    program = """
-for kind in ['fine', 'refuses', 'fails']:
+    program = f"""
+for kind in {list(kinds)}:
     await attempt(answer(kind=kind))
 """
 
@@ -277,8 +279,17 @@ for kind in ['fine', 'refuses', 'fails']:
     )
     ports = HostPorts(durable_run_events=opened)
     result = await run(RunRequest(task="go", ports=ports), plan=plan)
-    assert result.status is RunStatus.COMPLETED
-    calls = [(kind, said) for kind, said in told if kind.startswith("tool_")]
+    return (
+        result.status,
+        program,
+        [(kind, said) for kind, said in told if kind.startswith("tool_")],
+    )
+
+
+@pytest.mark.spec("MERISTEM-RUN-R037.2")
+async def test_the_events_name_each_call_inside() -> None:
+    status, program, calls = await _told_of("fine", "refuses", "fails")
+    assert status is RunStatus.COMPLETED
     # The program stands around its calls, and each call around its own end.
     assert [(kind, said["tool_call_id"]) for kind, said in calls] == [
         ("tool_call", "p1"),
@@ -300,6 +311,15 @@ for kind in ['fine', 'refuses', 'fails']:
     # An event shows the beginning of a large result and says that it is not whole.
     assert inside[1]["result"]["whole"] is False
     assert "no such thing" in inside[5]["result"]
+
+
+@pytest.mark.spec("MERISTEM-RUN-R037.2")
+async def test_a_call_whose_answer_was_lost_reads_unclear() -> None:
+    """Only a tool that asks for another try did nothing."""
+    status, _program, calls = await _told_of("fine", "is lost")
+    assert status is RunStatus.FAILED
+    inside = [said["state"] for _, said in calls if "parent_tool_call_id" in said]
+    assert inside == ["running", "done", "running", "unclear"]
 
 
 # --- bounds and faults ---

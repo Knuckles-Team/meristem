@@ -253,8 +253,9 @@ class ProgramCalls(AbstractCapability[Any]):
             raise
         except Exception as error:
             program.fault = (tool, str(error))
-            await self.notes.ended(ctx, noted, _end_of(error), str(error))
-            await self._tell(replace(begun, state="failed", result=shown(str(error))))
+            end = _end_of(error)
+            await self.notes.ended(ctx, noted, end, str(error))
+            await self._tell(replace(begun, state=end, result=shown(str(error))))
             raise
         plain = result.return_value if isinstance(result, ToolReturn) else result
         program.shapes[tool] = shape_of(to_jsonable_python(plain, fallback=str))
