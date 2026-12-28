@@ -240,3 +240,13 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
   - Outcome: The result must stay as it is, and the event must name the fault.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `pytest tests/harness/test_opening.py::test_a_memory_that_fails_at_the_end_changes_no_result -q`.
+- [ ] T9802 [US1] MERISTEM-HARNESS-CYCLE-R108 Take the exact way first.
+  - Files: new: `meristem/harness/exact_way.py`, new: `tests/harness/test_exact_way.py`.
+  - Outcome: The test must compare at least 200 questions over connectors and code with whole documents in the prompt: right answers, tokens and time.
+  - Refusal triggers: EXACT_ANSWER_MISSING.
+  - Accept: `pytest tests/harness/test_exact_way.py::test_a_declared_exact_step_asks_no_model -q`.
+- [ ] T9803 [US1] MERISTEM-HARNESS-CYCLE-R109 Check cheaply before a costly step.
+  - Files: new: `meristem/harness/call_checks.py`, new: `tests/harness/test_checks_before_calls.py`.
+  - Outcome: The test must count the calls that were saved, compare the right results with and without the checks, and offer a predictor without a receipt.
+  - Refusal triggers: n/a: the row states no refusal.
+  - Accept: `pytest tests/harness/test_checks_before_calls.py::test_an_unproven_predictor_is_not_used -q`.

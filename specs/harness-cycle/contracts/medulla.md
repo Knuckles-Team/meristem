@@ -9,10 +9,13 @@ Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.4
 Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.5
 Provider: medulla MEDULLA-DECISION-ENGINE-R121.101.6
 Provider: medulla MEDULLA-DECISION-ENGINE-R653.9
+Provider: medulla MEDULLA-DECISION-ENGINE-R915
+Provider: medulla MEDULLA-DECISION-ENGINE-R916
 Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1
 Provider: medulla MEDULLA-DURABLE-KERNEL-R867.1.2
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R001
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R104
+Consumer: meristem MERISTEM-HARNESS-CYCLE-R109
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R105
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R104.1
 Consumer: meristem MERISTEM-HARNESS-CYCLE-R104.2
@@ -40,6 +43,10 @@ The harness sends one `Decide` of kind `completion_verdict` with the criteria, t
 ## Spend ceiling seam (R105)
 
 The host reserves tokens on the capacity cell `spend:<workstream key>` before the run is claimed (ARBORA-HOST-R031.2) and passes the reservation to the harness as the run's `total_tokens_limit`. The harness stops the run at that ceiling and reports the summed usage on the terminal event, with unknown values as `null`. The host passes those counts into the terminal commit (ARBORA-HOST-R031.4). The terminal commit settles the lease in the engine (MEDULLA-DURABLE-KERNEL-R867.1.2): it charges `total_tokens`, else input plus output, else the whole reservation. The harness reserves, settles and raises nothing. Vectors: the served test of MEDULLA-DURABLE-KERNEL-R867.1; the consumer proves its side with `tests/graph/test_spend_ceiling.py`.
+
+## Predictor receipt seam (R109)
+
+A learned predictor orders or drops candidates only while medulla holds a promotion receipt for it (MEDULLA-DECISION-ENGINE-R915) over a judging set that is not spent (MEDULLA-DECISION-ENGINE-R916). The harness reads the receipt through the engine decision port and computes none itself. Without a receipt, or with one whose judging set is spent, the step runs as if there were no predictor; no refusal is raised. Vectors: a valid receipt over 256 tasks, no receipt, and a receipt with a spent set; the consumer proves its side with `tests/harness/test_checks_before_calls.py`.
 
 ## Allowed call direction
 
