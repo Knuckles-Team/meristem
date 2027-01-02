@@ -250,3 +250,8 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. The task nu
   - Outcome: The test must count the calls that were saved, compare the right results with and without the checks, and offer a predictor without a receipt.
   - Refusal triggers: n/a: the row states no refusal.
   - Accept: `pytest tests/harness/test_checks_before_calls.py::test_an_unproven_predictor_is_not_used -q`.
+- [ ] T190 [US1] MERISTEM-HARNESS-CYCLE-R103.2 A code step also runs on macOS and Windows, inside a closed virtual machine.
+  - Files: `meristem/runtime/program_sandbox.py`, `tests/runtime/test_program_sandbox_systems.py`.
+  - Outcome: The script must reach no file, network or process of the host.
+  - Refusal triggers: SANDBOX_CAPABILITY_MISSING.
+  - Accept: `pytest tests/runtime/test_program_sandbox_systems.py -q`.
