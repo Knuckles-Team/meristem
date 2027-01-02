@@ -12,6 +12,10 @@ Provider: medulla MEDULLA-DURABLE-KERNEL-R028.1
 Consumer: meristem MERISTEM-RUN-R024
 Provider: medulla MEDULLA-DECISION-ENGINE-R134
 Consumer: meristem MERISTEM-RUN-R026
+Provider: medulla MEDULLA-DECISION-ENGINE-R912.1
+Consumer: meristem MERISTEM-RUN-R042
+Provider: medulla MEDULLA-LEAN-JUSTIFICATION-R013.1
+Consumer: meristem MERISTEM-RUN-R042
 
 ## Decisions
 

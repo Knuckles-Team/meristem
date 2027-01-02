@@ -324,3 +324,4 @@
   - Outcome: The caller must be able to tell an empty answer from a missing one.
   - Refusal triggers: none.
   - Accept: `pytest tests/harness/test_missing_results.py -q`.
+- [ ] T125 [US1] MERISTEM-RUN-R042 build the trajectory-replay eval mode: read the dataset case, replay through iterate_run with a fixture model, receive per-step oracle verdicts through the new trajectory_oracle host port, emit eval_step_graded and eval_case_graded events; add EVAL_CASE_UNAVAILABLE and TRAJECTORY_ORACLE_UNAVAILABLE.
